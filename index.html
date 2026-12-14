@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Racer feel prototype</title>
-<meta name="claude:search" content="A playable 3D time-trial racing prototype for phones held sideways. Drive a silver open-wheel race car around a sunlit stadium circuit with concrete walls, catch fences, kerbs, boost pads, checkpoints and a raised section, chasing your best lap against a ghost car, with a synthesized high-revving engine sound. A thumb joystick or tilting the phone steers, and small round buttons accelerate and brake; also playable with a keyboard.">
+<meta name="claude:search" content="A playable 3D time-trial racing prototype for phones held sideways. Drive a silver open-wheel race car around a sunlit stadium circuit with concrete walls, catch fences, kerbs, checkpoints and a raised section, where smooth driving slowly builds speed, chasing your best lap against a ghost car, with a synthesized high-revving engine sound. A thumb joystick or tilting the phone steers, and small round buttons accelerate and brake; also playable with a keyboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
 <style>
@@ -27,6 +27,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #cp.on{opacity:1}#cp.fast{background:var(--fast)}#cp.slow{background:var(--slow)}#cp.even{background:#555}
 #spd{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font:italic 700 24px/1 "Chakra Petch",sans-serif;background:var(--panel);padding:6px 14px;border-radius:8px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #spd small{font-size:12px;opacity:.75;margin-left:4px}#gear{margin-left:12px;color:#ffcf4a}
+#flow{position:absolute;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 44px);left:50%;transform:translateX(-50%);width:200px;text-align:center;font-size:11px;letter-spacing:.08em}
+#flow .bar{height:7px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden;margin-top:3px}#flow .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3aa8ff,#7cf0c0);border-radius:4px}
+body.tilt #tiltbar{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 70px)}
 #cps{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));background:var(--panel);padding:6px 10px;border-radius:8px;font-size:14px}
 .btn{position:fixed;pointer-events:auto;border:0;color:#fff;font:700 15px "Chakra Petch",sans-serif;background:var(--panel);border-radius:12px;min-width:46px;min-height:46px;display:grid;place-items:center;cursor:pointer;z-index:5}
 .btn:focus-visible{outline:3px solid var(--hot)}
@@ -72,6 +75,7 @@ body.tilt #tiltbar{display:block}body.tilt #joy{display:none}
   <div id="cps">CP 0/3</div>
   <div id="top"><div id="time">0:00.000</div><div id="best">Best --:--.---</div><br><div id="cp"></div></div>
   <div id="spd"><span id="kmh">0</span><small>km/h</small><span id="gear">1</span></div>
+  <div id="flow">FLOW<div class="bar"><i id="flowbar"></i></div></div>
   <div id="tiltbar"><i id="tiltdot"></i></div>
 </div>
 <button class="btn" id="restart" aria-label="Restart"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M4 3v5h5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -80,7 +84,8 @@ body.tilt #tiltbar{display:block}body.tilt #joy{display:none}
 <button class="btn" id="sound" aria-label="Sound on or off"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
 <div id="msg"><div class="card">
   <h1>Time trial</h1>
-  <p><b>Steer:</b> left thumb, slide sideways. Or tap <b>Tilt</b> and turn the phone like a wheel.<br><b>Gas</b> upper circle, <b>brake</b> lower circle. Brake while turning to drift.</p>
+  <p><b>Steer:</b> left thumb, slide sideways. Or tap <b>Tilt</b> and turn the phone like a wheel.<br><b>Gas</b> upper circle, <b>brake</b> lower circle.</p>
+  <p><b>Flow:</b> drive smoothly and your top speed slowly rises (the bar at the bottom). Sharp turns, braking, grass and walls drain it.</p>
   <p>Pass 3 checkpoints, then the start gate. Clock starts on first gas. Round arrow restarts.</p>
   <p class="home">For full screen: tap Share, then Add to Home Screen, and open it from there.</p>
   <button class="go" id="go">Drive</button>
@@ -93,7 +98,7 @@ const $=id=>document.getElementById(id);
 const TAU=Math.PI*2;
 
 /* ---------- track ---------- */
-const P=[[0,0,0],[0,200,0],[18,250,0],[0,300,0],[10,400,6],[110,470,14],[250,460,18],[300,380,16],[250,330,12],[210,250,8],[250,120,2],[330,40,0],[470,20,4],[560,-60,10],[560,-200,12],[500,-230,11],[430,-180,9],[360,-260,5],[250,-290,2],[150,-200,0],[40,-140,0]];
+const P=[[0,0,0],[0,220,0],[40,380,4],[160,460,12],[320,450,18],[420,360,16],[400,220,10],[330,120,4],[360,0,0],[480,-60,4],[560,-180,10],[500,-300,12],[340,-330,8],[180,-280,3],[60,-170,0]];
 const curve=new THREE.CatmullRomCurve3(P.map(p=>new THREE.Vector3(p[0],p[2],p[1])),true,'centripetal');
 const N=2400,HW=14,RW=10.5;
 const pts=curve.getSpacedPoints(N);
@@ -103,7 +108,7 @@ for(let i=0;i<N;i++){const j=(i+1)%N,k=(i-1+N)%N;let tx=SX[j]-SX[k],tz=SZ[j]-SZ[
   const seg=Math.hypot(SX[j]-SX[i],SZ[j]-SZ[i]);SL[i]=(SY[j]-SY[i])/seg;DIST[i+1]=DIST[i]+seg}
 for(let i=0;i<N;i++){const a=(i-8+N)%N,b=(i+8)%N;let d=Math.atan2(TX[b],TZ[b])-Math.atan2(TX[a],TZ[a]);while(d>Math.PI)d-=TAU;while(d<-Math.PI)d+=TAU;CURV[i]=d/16}
 const CPS=[600,1200,1800];
-const BOOSTS=[[230,0],[1290,0],[2040,-4]];
+const BOOSTS=[];
 const START=N-34;
 
 /* ---------- renderer / scene ---------- */
@@ -318,10 +323,10 @@ const car=makeCar(0xc4c8ce,false);
 const ghost=makeCar(0,true);ghost.visible=false;
 
 /* ---------- physics (fixed 120 Hz) ---------- */
-const DT=1/120,VMAX=78,ACC=34,BRAKE=42,COAST=5,REV=14;
+const DT=1/120,VMAX=66,BASE=36,ACC=13,BRAKE=30,COAST=3,REV=10;
 const S={};
 function nearest(x,z,from){let bi=from,bd=1e18;for(let o=-30;o<=30;o++){const i=(from+o+N)%N;const dx=x-SX[i],dz=z-SZ[i];const d=dx*dx+dz*dz;if(d<bd){bd=d;bi=i}}return bi}
-function reset(){const i=START;Object.assign(S,{x:SX[i],z:SZ[i],y:SY[i],h:Math.atan2(TX[i],TZ[i]),vx:0,vz:0,steer:0,idx:i,next:0,t:0,running:false,done:false,splits:[],rec:[],boostIdx:-1,drift:0,hit:0,pitch:0,step:0,slip:0,braking:0});
+function reset(){const i=START;Object.assign(S,{x:SX[i],z:SZ[i],y:SY[i],h:Math.atan2(TX[i],TZ[i]),vx:0,vz:0,steer:0,idx:i,next:0,t:0,running:false,done:false,splits:[],rec:[],boostIdx:-1,drift:0,flow:0,cap:BASE,pst:0,jerk:0,hit:0,pitch:0,step:0,slip:0,braking:0});
   calibrate&&calibrate();camSnap=true;cpEl.className='';finishShown=false;hideMsg();updCps();gear=0}
 function physics(inp){
   const s=S;const target=(inp.r?1:0)-(inp.l?1:0);
@@ -331,17 +336,30 @@ function physics(inp){
   let fx=Math.sin(s.h),fz=Math.cos(s.h);
   let vf=s.vx*fx+s.vz*fz;
   const spd=Math.abs(vf),ratio=Math.min(1,spd/VMAX);
-  const drifting=inp.b&&Math.abs(s.steer)>.3&&vf>22;
+  const drifting=false;
   s.drift+=((drifting?1:0)-s.drift)*Math.min(1,DT*8);
-  const yaw=s.steer*(1.85-.85*ratio)*Math.min(1,spd/10)*(1+.4*s.drift)*Math.sign(vf||1);
+  const yaw=s.steer*(1.6-.65*ratio)*Math.min(1,spd/10)*(1+.4*s.drift)*Math.sign(vf||1);
   s.h-=yaw*DT;
   fx=Math.sin(s.h);fz=Math.cos(s.h);const rx=-fz,rz=fx;
   vf=s.vx*fx+s.vz*fz;let vl=s.vx*rx+s.vz*rz;
   s.braking=0;
-  if(!s.done&&inp.g){if(vf<0)vf+=BRAKE*DT;else if(vf<VMAX)vf+=ACC*Math.max(.14,1-vf/VMAX)*DT}
+  // flow: smooth driving slowly raises the speed limit; jerky steering, sharp turns, braking, grass and walls lower it
+  const jr=Math.abs(s.steer-s.pst)/DT;s.pst=s.steer;s.jerk+=(jr-s.jerk)*Math.min(1,DT*6);
+  if(s.running&&!s.done){const a=Math.abs(s.steer);
+    if(inp.g&&!inp.b&&!s.grass){const q=Math.max(0,1-s.jerk/2.2)*(1-.7*a*a);s.flow+=DT*.04*q*(vf>s.cap-6?1:.4)}
+    if(!inp.g)s.flow-=DT*.03;
+    s.flow-=DT*.10*s.jerk/2.2*Math.min(1,spd/20);
+    if(a>.6)s.flow-=DT*.25*(a-.6)/.4;
+    if(inp.b)s.flow-=DT*.4;
+    if(s.grass)s.flow-=DT*.3;
+    s.flow=Math.max(0,Math.min(1,s.flow))}
+  s.cap=BASE+s.flow*(VMAX-BASE);
+  if(!s.done&&inp.g){if(vf<0)vf+=BRAKE*DT;else if(vf<s.cap)vf+=ACC*Math.max(.2,1-vf/s.cap)*DT}
   if(!s.done&&inp.b){if(drifting)vf-=BRAKE*.12*DT;else if(vf>.5){vf-=BRAKE*DT;s.braking=1}else if(!inp.g)vf=Math.max(-REV,vf-14*DT)}
   if((!inp.g&&!inp.b)||s.done){const c=Math.min(Math.abs(vf),(s.done?14:COAST)*DT);vf-=Math.sign(vf)*c}
-  if(vf>VMAX)vf-=10*DT;
+  if(vf>s.cap)vf-=Math.min(vf-s.cap,4*DT);
+  // turning scrubs speed: the harder you steer, the more you lose
+  vf-=vf*Math.pow(Math.abs(s.steer),1.6)*.22*ratio*DT;
   const grip=6+12*(1-s.drift);const nvl=vl*Math.exp(-grip*DT);
   if(vf>0){const keep=s.drift>.5?.55:.9;vf=Math.sqrt(vf*vf+(vl*vl-nvl*nvl)*keep)}
   s.slip=Math.abs(vl);vl=nvl;
@@ -354,7 +372,7 @@ function physics(inp){
   s.y=SY[i0]+(SY[i1]-SY[i0])*tt;s.pitch=SL[i0];
   const nx=-TZ[i0],nz=TX[i0];const d=px*nx+pz*nz;const lim=HW-1.15;s.grass=Math.abs(d)>RW+1.4?1:0;if(s.grass){s.vx*=1-1.1*DT;s.vz*=1-1.1*DT}
   if(Math.abs(d)>lim){const sg=Math.sign(d);s.x-=nx*(Math.abs(d)-lim)*sg;s.z-=nz*(Math.abs(d)-lim)*sg;
-    const vn=s.vx*nx+s.vz*nz;if(vn*sg>0){const sp=Math.hypot(s.vx,s.vz)+.01;const loss=Math.min(.55,Math.abs(vn)/sp*.9);s.vx-=nx*vn*1.25;s.vz-=nz*vn*1.25;s.vx*=1-loss;s.vz*=1-loss;if(Math.abs(vn)>4){s.hit=1;thud(Math.abs(vn))}
+    const vn=s.vx*nx+s.vz*nz;if(vn*sg>0){const sp=Math.hypot(s.vx,s.vz)+.01;const loss=Math.min(.55,Math.abs(vn)/sp*.9);s.vx-=nx*vn*1.25;s.vz-=nz*vn*1.25;s.vx*=1-loss;s.vz*=1-loss;if(Math.abs(vn)>4){s.hit=1;thud(Math.abs(vn))}s.flow*=Math.max(.3,1-Math.abs(vn)/25)
       const th=Math.atan2(TX[i0],TZ[i0]);let dh=th-s.h;while(dh>Math.PI)dh-=TAU;while(dh<-Math.PI)dh+=TAU;if(Math.abs(dh)<1.3)s.h+=dh*.25}}
   for(const[b,off]of BOOSTS){const k=(i-b+N)%N;if(k<=BL&&Math.abs(d-off)<BW+.6&&s.boostIdx!==b){s.boostIdx=b;const f2x=Math.sin(s.h),f2z=Math.cos(s.h);const cur=s.vx*f2x+s.vz*f2z;const add=Math.max(0,Math.min(26,VMAX+26-cur));s.vx+=f2x*add;s.vz+=f2z*add;flash=1}}
   if(s.boostIdx>=0&&((i-s.boostIdx+N)%N)>60)s.boostIdx=-1;
@@ -418,7 +436,7 @@ $('tilt').addEventListener('click',()=>setTilt(!tiltOn));
 /* ---------- audio: synthesized high-revving V12 ---------- */
 let actx=null,A=null,soundOn=true;try{soundOn=localStorage.getItem('racerproto-sound')!=='off'}catch(e){}
 $('sound').classList.toggle('off',!soundOn);
-const GEARS=8,GTOP=[];for(let k=0;k<GEARS;k++)GTOP.push(108*Math.pow((k+1)/GEARS,.72));
+const GEARS=8,GTOP=[];for(let k=0;k<GEARS;k++)GTOP.push(70*Math.pow((k+1)/GEARS,.72));
 let gear=0,rpm=4000,lastThrottle=0,popT=0;
 function rpmFor(sp,g){const lo=g?GTOP[g-1]*.62:0;return 4200+13800*Math.max(0,Math.min(1.02,(sp-lo)/(GTOP[g]-lo)))}
 function startAudio(){if(actx||!soundOn)return;try{
@@ -461,7 +479,7 @@ function engineTick(sp,throttle,dt){
   if(popT>0){popT-=dt;if(Math.random()<dt*22)pop()}}
 
 /* ---------- best run / ghost ---------- */
-const KEY='racerproto-best-v1';let best=null;try{best=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){best=null}
+const KEY='racerproto-best-v2';let best=null;try{best=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){best=null}
 const fmt=t=>{if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)};
 const timeEl=$('time'),bestEl=$('best'),cpEl=$('cp'),kmhEl=$('kmh'),msgEl=$('msg');
 function updBest(){bestEl.textContent='Best '+fmt(best&&best.time)}
@@ -520,7 +538,7 @@ function render(dt,inp){
   flash=Math.max(0,flash-dt*1.5);
   sun.position.set(S.x+SUN.x*120,S.y+SUN.y*120,S.z+SUN.z*120);sun.target.position.set(S.x+fx*12,S.y,S.z+fz*12);
   sky.position.copy(camera.position);
-  timeEl.textContent=fmt(S.t);kmhEl.textContent=Math.round(sp*3.6);
+  timeEl.textContent=fmt(S.t);$('flowbar').style.width=(S.flow*100).toFixed(1)+'%';kmhEl.textContent=Math.round(sp*3.6);
   if(cpTimer>0){cpTimer-=dt;if(cpTimer<=0)cpEl.className=''}
   engineTick(sp,!!(inp.g&&!S.done&&msgEl.hidden),dt);
   renderer.render(scene,camera)}
