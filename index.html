@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Racer">
+<meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Racer feel prototype</title>
 <meta name="claude:search" content="A playable 3D time-trial racing prototype for phones held sideways. Drive a silver open-wheel race car around a sunlit stadium circuit with concrete walls, catch fences, kerbs, boost pads, checkpoints and a raised section, chasing your best lap against a ghost car, with a synthesized high-revving engine sound. A thumb joystick or tilting the phone steers, and small round buttons accelerate and brake; also playable with a keyboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,12 +49,13 @@ body.tilt #tiltbar{display:block}body.tilt #joy{display:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid rgba(255,255,255,.85)}
 #joy.on{background:rgba(255,255,255,.1)}
 @media (hover:hover) and (pointer:fine){#joy,.k{display:none}}
-#msg{position:fixed;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none}
-#msg .card{background:rgba(8,10,16,.84);border-radius:16px;padding:18px 24px;text-align:center;max-width:min(540px,82vw);pointer-events:auto}
+#msg{position:fixed;inset:0;display:grid;place-items:center;z-index:4;background:rgba(0,0,0,.25);padding:max(8px,env(safe-area-inset-top)) 12px max(8px,env(safe-area-inset-bottom))}
+#msg .card{background:rgba(8,10,16,.88);border-radius:16px;padding:14px 22px;text-align:center;max-width:min(560px,86vw);max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 #msg h1{margin:0 0 6px;font:italic 700 clamp(24px,4.6vw,38px)/1.05 "Chakra Petch",sans-serif}
-#msg p{margin:6px 0;font-size:15px;line-height:1.4;opacity:.92}
+#msg p{margin:5px 0;font-size:14px;line-height:1.35;opacity:.92}
+#msg .home{display:none;font-size:13px;color:#ffcf4a}body.browser #msg .home{display:block}
 #msg .big{font:italic 700 clamp(32px,6.5vw,54px)/1 "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums}
-#msg .go{margin-top:12px;border:0;background:var(--hot);color:#fff;font:700 18px "Chakra Petch",sans-serif;padding:12px 26px;border-radius:12px;min-height:48px;cursor:pointer}
+#msg .go{margin-top:8px;border:0;background:var(--hot);color:#fff;font:700 18px "Chakra Petch",sans-serif;padding:12px 26px;border-radius:12px;min-height:48px;cursor:pointer}
 #msg .note{font-size:13px;opacity:.7}
 #msg[hidden]{display:none}
 #rot{position:fixed;inset:0;z-index:20;background:#0b1020;display:none;place-items:center;text-align:center;padding:24px;font-size:20px}
@@ -73,9 +80,9 @@ body.tilt #tiltbar{display:block}body.tilt #joy{display:none}
 <button class="btn" id="sound" aria-label="Sound on or off"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
 <div id="msg"><div class="card">
   <h1>Time trial</h1>
-  <p>Steer with the left thumb: put it down anywhere on the left half and slide sideways. Or tap Tilt (top right) to steer by turning the phone like a wheel.<br>Right thumb: gas is the upper circle, brake the lower one (anywhere above or below works too).<br>Hold brake while turning at speed to drift. Orange arrows boost you.</p>
-  <p>Pass all 3 checkpoint gates, then cross the start gate. The clock starts on your first press of gas. Restart any time with the round arrow, top right.</p>
-  <p class="note">Sound is on: check your phone's silent switch. Keyboard: arrows or WASD, R to restart.</p>
+  <p><b>Steer:</b> left thumb, slide sideways. Or tap <b>Tilt</b> and turn the phone like a wheel.<br><b>Gas</b> upper circle, <b>brake</b> lower circle. Brake while turning to drift.</p>
+  <p>Pass 3 checkpoints, then the start gate. Clock starts on first gas. Round arrow restarts.</p>
+  <p class="home">For full screen: tap Share, then Add to Home Screen, and open it from there.</p>
   <button class="go" id="go">Drive</button>
 </div></div>
 
@@ -459,6 +466,8 @@ const fmt=t=>{if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;ret
 const timeEl=$('time'),bestEl=$('best'),cpEl=$('cp'),kmhEl=$('kmh'),msgEl=$('msg');
 function updBest(){bestEl.textContent='Best '+fmt(best&&best.time)}
 updBest();
+try{if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches)&&/iPhone|iPad/.test(navigator.userAgent)&&!/claude/i.test(location.host))document.body.classList.add('browser')}catch(e){}
+msgEl.addEventListener('click',e=>{if(e.target===msgEl&&!finishShown){hideMsg();startAudio()}});
 function updCps(){$('cps').textContent='CP '+S.next+'/'+CPS.length}
 let cpTimer=0;
 function showSplit(k){const t=S.splits[k];let cls='even',txt='CP '+(k+1)+'  '+fmt(t);
