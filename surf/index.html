@@ -231,7 +231,7 @@ function buildMap2(OX){
 /* ---- map 3: jungle run. Narrower branch ramps, a full 180 degree sweep, speed jumps, and a giant gorilla to land in ---- */
 function buildMap3(OX){
   const cols=[],deco=[],cps=[],ramps=[];
-  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:3900,gy:-500,fl:12000,fd:3000,ks:700,ka:[10,24,38,52]},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
+  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:19500,gy:-2500,fl:6000,fd:1500,boost:{L0:4300,s0:1480,g:1,cap:0},ks:700,ka:[10,24,38,52]},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
   const RW=JX.rw,RH=JX.rh;
   const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
   const ramp=(x,z,ridgeY,len,drop,h,info)=>{
@@ -271,6 +271,7 @@ function buildMap3(OX){
     h+=q.turn*D;
     ramp(bx,bz,by,q.len,q.drop,h,{stage:Math.min(2,Math.floor((i+1)/6)),jump:q.jump||0,kick:q.kick||0});
     E={x:bx+fw(h).x*q.len,y:by-q.drop,z:bz+fw(h).z*q.len}});
+  ramps[ramps.length-1].boost=JX.boost;
   // the gorilla: a head-sized block with a mouth-shaped hole. Land inside the mouth to finish.
   const F=fw(h),Rr=rt(h),MW=1250,MH=1200,mY=E.y-JX.gy,M={x:E.x+F.x*JX.gd,z:E.z+F.z*JX.gd};
   const at=(f,r)=>({x:M.x+F.x*f+Rr.x*r,z:M.z+F.z*f+Rr.z*r});
@@ -306,7 +307,7 @@ function collide(pl,cols){
       query(c,p.x,p.y,p.z,Q);
       if(Q.sd<r-1e-4){const push=r-Q.sd;p.x+=Q.nx*push;p.y+=Q.ny*push;p.z+=Q.nz*push;
         const vn=v.x*Q.nx+v.y*Q.ny+v.z*Q.nz;if(vn<0){v.x-=Q.nx*vn;v.y-=Q.ny*vn;v.z-=Q.nz*vn}
-        if(c.kind==='ramp'){if(Q.ny<0.7)touchedRamp=true;if(c.ri>pl.lastRamp)pl.lastRamp=c.ri}any=true}}
+        if(c.kind==='ramp'){if(Q.ny<0.7)touchedRamp=true;if(c.ri>pl.lastRamp)pl.lastRamp=c.ri;if(c.boost&&!pl.boosted)pl.boostArm=c.boost}any=true}}
     if(!any)break}
   return touchedRamp;
 }
@@ -342,7 +343,9 @@ function tick(pl,inp,cols){
   if(pl.ground)v.y=0;
   // diminishing returns: any speed gained above 2000 only counts 80%
   {const h1=Math.hypot(v.x,v.z),lo=Math.max(h0,P.dimAt);if(h1>lo){const k=(lo+(h1-lo)*P.dimK)/h1;v.x*=k;v.z*=k}}
-  return{jumped,landed:!was&&pl.ground};
+  // launch boost: leaving a boost ramp multiplies your speed once, so faster players fly further
+  let boosted=false;if(pl.boostArm&&!ramp&&!pl.ground){const B=pl.boostArm,sp=Math.hypot(v.x,v.y,v.z),ns=Math.max(0,Math.min(B.L0+B.g*(sp-B.s0),B.L0+B.cap)),b=ns/sp;v.x*=b;v.y*=b;v.z*=b;pl.boostArm=0;pl.boosted=true;boosted=true}
+  return{jumped,landed:!was&&pl.ground,boosted};
 }
 function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
@@ -806,7 +809,7 @@ function showCount(){const el=$('count');if(state!=='count'&&!(state==='run'&&ru
   el.firstChild.textContent=state==='count'?Math.ceil(cdT):'GO';el.lastChild.textContent=state==='count'?(dropSide<0?'Left side':'Right side')+'  ·  A = left, D = right':''}
 function toCheckpoint(){if(map.noCp||cp===0)restart();else spawnAt(cp)}
 const THEMES={sky:{zen:[.20,.42,.74],hor:[.79,.84,.89],low:[.60,.67,.76],cla:.75,fog:'#c9d6e2',near:9000,far:46000,sun:0xfff1dc,si:1.35,hs:0xcfe0ff,hg:0x5a626e,hi:.75,exp:.92},
-  jungle:{zen:[.46,.60,.56],hor:[.72,.80,.66],low:[.36,.44,.32],cla:.3,fog:'#8a9e80',near:2200,far:24000,sun:0xffe0a0,si:1.6,hs:0xd8f0c0,hg:0x2a3a1c,hi:.9,exp:.95}};
+  jungle:{zen:[.46,.60,.56],hor:[.72,.80,.66],low:[.36,.44,.32],cla:.3,fog:'#8a9e80',near:3000,far:42000,sun:0xffe0a0,si:1.6,hs:0xd8f0c0,hg:0x2a3a1c,hi:.9,exp:.95}};
 function applyTheme(M){const T=THEMES[M.theme||'sky'];const u=skyMat.uniforms;u.zen.value.set(...T.zen);u.hor.value.set(...T.hor);u.low.value.set(...T.low);u.cla.value=T.cla;
   scene.fog.color.copy(lin(T.fog));scene.fog.near=T.near;scene.fog.far=T.far;sunL.color.set(T.sun);sunL.intensity=T.si;hemiL.color.set(T.hs);hemiL.groundColor.set(T.hg);hemiL.intensity=T.hi;R.toneMappingExposure=T.exp;
   for(const N of MAPS)if(N.jungle)N.jungle.visible=N===M;jungleAmb(M.theme==='jungle')}
@@ -896,7 +899,7 @@ function frame(now){requestAnimationFrame(frame);
       if(cdT<=0){state='run';t0=simT;chime(990,.3,.15)}else if(Math.ceil(cdT)!==Math.ceil(cdT+dt))chime(660,.15,.12)}
     showCount();
     while(state!=='count'&&acc>=P.dt){acc-=P.dt;prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z;pl.yaw=yaw;
-      const ev=tick(pl,inp,map.cols);simT+=P.dt;if(pl.onRamp)surfed=true;logic()}
+      const ev=tick(pl,inp,map.cols);simT+=P.dt;if(ev.boosted){flash('LAUNCH!','var(--ok)');chime(520,.5,.2);setTimeout(()=>chime(780,.6,.18),90)}if(pl.onRamp)surfed=true;logic()}
   }else{readKeys();lookDX=lookDY=0}
   const a=acc/P.dt;
   cam.position.set(prev.x+(pl.p.x-prev.x)*a,prev.y+(pl.p.y-prev.y)*a+P.eye,prev.z+(pl.p.z-prev.z)*a);
