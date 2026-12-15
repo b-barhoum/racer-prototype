@@ -231,7 +231,7 @@ function buildMap2(OX){
 /* ---- map 3: jungle run. Narrower branch ramps, a full 180 degree sweep, speed jumps, and a giant gorilla to land in ---- */
 function buildMap3(OX){
   const cols=[],deco=[],cps=[],ramps=[];
-  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:4400,gy:1000,fl:6500,ks:900,ka:[8,18,28,38]},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
+  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:3900,gy:-500,fl:12000,fd:3000,ks:700,ka:[10,24,38,52]},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
   const RW=JX.rw,RH=JX.rh;
   const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
   const ramp=(x,z,ridgeY,len,drop,h,info)=>{
@@ -256,10 +256,10 @@ function buildMap3(OX){
     TT(0,1,{gap:JX.j1g,side:1150,dy:JX.j1d,jump:1}),
     TT(-22,-1),TT(-22,1),TT(0,-1,{drop:JX.up}),                           // a shallow ramp that bleeds speed
     TT(0,1,{gap:JX.j2g,side:-1150,dy:JX.j2d,jump:2}),
-    TT(18,-1),TT(-18,1),TT(15,-1),TT(-12,1,{len:JX.fl}),                   // a long last ramp to build speed
+    TT(18,-1),TT(-18,1),TT(15,-1),TT(-12,1,{len:JX.fl,drop:JX.fd}),                   // a long last ramp to build speed
     // then it curves upward in short pieces (no sharp corner to catch you): the launch for the final jump
     // each piece starts a little inside the previous one, on the same line, so the joint is a smooth crease with no notch to catch on
-    ...JX.ka.map((a,i)=>{const pa=i?JX.ka[i-1]:-Math.atan2(JX.drop,JX.fl)/D,ov=JX.rh*Math.sin((a-pa)*D)+80;
+    ...JX.ka.map((a,i)=>{const pa=i?JX.ka[i-1]:-Math.atan2(JX.fd,JX.fl)/D,ov=JX.rh*Math.sin((a-pa)*D)+80;
       return TT(0,0,{gap:-ov*Math.cos(a*D),side:0,dy:ov*Math.sin(a*D),len:(JX.ks+ov)*Math.cos(a*D),drop:-(JX.ks+ov)*Math.sin(a*D),kick:1})}),
   ];
   let h=0;const len0=4800,drop0=1000;
@@ -272,10 +272,10 @@ function buildMap3(OX){
     ramp(bx,bz,by,q.len,q.drop,h,{stage:Math.min(2,Math.floor((i+1)/6)),jump:q.jump||0,kick:q.kick||0});
     E={x:bx+fw(h).x*q.len,y:by-q.drop,z:bz+fw(h).z*q.len}});
   // the gorilla: a head-sized block with a mouth-shaped hole. Land inside the mouth to finish.
-  const F=fw(h),Rr=rt(h),MW=1200,MH=800,mY=E.y-JX.gy,M={x:E.x+F.x*JX.gd,z:E.z+F.z*JX.gd};
+  const F=fw(h),Rr=rt(h),MW=1250,MH=1200,mY=E.y-JX.gy,M={x:E.x+F.x*JX.gd,z:E.z+F.z*JX.gd};
   const at=(f,r)=>({x:M.x+F.x*f+Rr.x*r,z:M.z+F.z*f+Rr.z*r});
-  let q=at(700,0);box(q.x,mY-MH,q.z,2600,3600,1900,h,{tex:'gorilla',part:'jaw'});              // lower jaw, tongue and chest
-  q=at(1000,0);box(q.x,mY+MH+3600,q.z,2700,3600,2200,h,{tex:'gorilla',part:'head'});           // upper head
+  let q=at(1150,0);box(q.x,mY-MH,q.z,2600,3600,1150,h,{tex:'gorilla',part:'jaw'});   // flush with the mouth: no ledge to land short on              // lower jaw, tongue and chest
+  q=at(1150,0);box(q.x,mY+MH+3600,q.z,2700,3600,1150,h,{tex:'gorilla',part:'head'});           // upper head
   for(const sd of[-1,1]){q=at(1400,sd*(MW+700));box(q.x,mY+MH,q.z,700,2*MH,1800,h,{tex:'gorilla',part:'cheek'})}
   q=at(2600,0);box(q.x,mY+MH,q.z,MW+20,2*MH,300,h,{tex:'gorilla',part:'throat'});
   const goal={x:M.x+F.x*900,y:mY,z:M.z+F.z*900};
