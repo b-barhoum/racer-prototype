@@ -223,14 +223,14 @@ function buildMap2(OX){
   const ext=1700+pl;
   cps.push({name:'Finish',min:{x:pc.x-ext,y:pt,z:pc.z-ext},max:{x:pc.x+ext,y:pt+600,z:pc.z+ext},spawn:{x:pc.x,y:pt+P.r+1,z:pc.z},yaw:h,stage:1,finish:true});
   deco.push({gate:true,x:pc.x,y:pt,z:pc.z,label:'FINISH',stage:2,yaw:h,span:2200});
-  const killY=(cp,pl)=>{const i=pl.lastRamp+1;return i<ramps.length?ramps[i].lowY-1500:pt-900};
+  const killY=(cp,pl)=>{let y=pt-900;for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+4);i++)y=Math.min(y,ramps[i].lowY-1500);return y};  // skipping ramps is allowed
   return{name:'Long run',cols,cps,deco,ramps,nst:1,lowest:pt,ox:OX,noCp:true,killY};
 }
 
 /* ---- map 3: jungle run. Narrower branch ramps, a full 180 degree sweep, speed jumps, and a giant gorilla to land in ---- */
 function buildMap3(OX){
   const cols=[],deco=[],cps=[],ramps=[];
-  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:2600,gy:800},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
+  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:5200,gy:600,fl:6500,kl:3200,kd:900},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
   const RW=JX.rw,RH=JX.rh;
   const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
   const ramp=(x,z,ridgeY,len,drop,h,info)=>{
@@ -255,7 +255,8 @@ function buildMap3(OX){
     TT(0,1,{gap:JX.j1g,side:1150,dy:JX.j1d,jump:1}),
     TT(-22,-1),TT(-22,1),TT(0,-1,{drop:JX.up}),                           // a shallow ramp that bleeds speed
     TT(0,1,{gap:JX.j2g,side:-1150,dy:JX.j2d,jump:2}),
-    TT(18,-1),TT(-18,1),TT(15,-1),TT(-12,1),
+    TT(18,-1),TT(-18,1),TT(15,-1),TT(-12,1,{len:JX.fl}),                   // a long last ramp to build speed
+    TT(0,0,{gap:150,side:0,dy:120,len:JX.kl,drop:-JX.kd,kick:1}),        // then it rises: the launch for the final jump
   ];
   let h=0;const len0=4800,drop0=1000;
   let sx=OX+330,sy=top0-170,sz=-540;
@@ -264,7 +265,7 @@ function buildMap3(OX){
   seq.forEach((q,i)=>{const F=fw(h),Rr=rt(h);
     const bx=E.x+F.x*q.gap+Rr.x*q.side,bz=E.z+F.z*q.gap+Rr.z*q.side,by=E.y-q.dy;
     h+=q.turn*D;
-    ramp(bx,bz,by,q.len,q.drop,h,{stage:Math.min(2,Math.floor((i+1)/6)),jump:q.jump||0});
+    ramp(bx,bz,by,q.len,q.drop,h,{stage:Math.min(2,Math.floor((i+1)/6)),jump:q.jump||0,kick:q.kick||0});
     E={x:bx+fw(h).x*q.len,y:by-q.drop,z:bz+fw(h).z*q.len}});
   // the gorilla: a head-sized block with a mouth-shaped hole. Land inside the mouth to finish.
   const F=fw(h),Rr=rt(h),MW=1200,MH=800,mY=E.y-JX.gy,M={x:E.x+F.x*JX.gd,z:E.z+F.z*JX.gd};
@@ -276,8 +277,18 @@ function buildMap3(OX){
   const goal={x:M.x+F.x*900,y:mY,z:M.z+F.z*900};
   cps.push({name:'Finish',finish:true,stage:1,yaw:h,spawn:{x:goal.x,y:mY-MH+P.r+1,z:goal.z},
     obb:{c:{x:M.x+F.x*1150,y:mY-150,z:M.z+F.z*1150},F,R:Rr,hx:MW-20,hy:MH-120,hz:1150},min:{x:-1e9,y:-1e9,z:-1e9},max:{x:-1e9,y:-1e9,z:-1e9}});
-  const killY=(cp,pl)=>{const i=pl.lastRamp+1;return i<ramps.length?ramps[i].lowY-1500:mY-MH-1800};
-  return{name:'Jungle',theme:'jungle',cols,cps,deco,ramps,nst:1,lowest:mY-3700,ox:OX,noCp:true,killY,goal,gorilla:{M,mY,h,F,R:Rr,MW,MH}};
+  const route=[{x:OX,y:top0,z:0}];
+  ramps.forEach((r,i)=>{const n=Math.ceil(r.L/500);for(let k=0;k<=n;k++){const t=r.L*k/n;route.push({x:r.o.x+r.uy.x*r.H+r.uz.x*t,y:r.o.y+r.uy.y*r.H+r.uz.y*t,z:r.o.z+r.uy.z*r.H+r.uz.z*t})}
+    const nx=ramps[i+1];if(nx){const a=route[route.length-1],b={x:nx.o.x+nx.uy.x*nx.H,y:nx.o.y+nx.uy.y*nx.H,z:nx.o.z+nx.uy.z*nx.H},m=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/500);
+      for(let k=1;k<m;k++)route.push({x:a.x+(b.x-a.x)*k/m,y:a.y+(b.y-a.y)*k/m,z:a.z+(b.z-a.z)*k/m})}});
+  {const a=route[route.length-1];for(let k=1;k<=8;k++)route.push({x:a.x+(M.x-a.x)*k/8,y:a.y+(mY-a.y)*k/8,z:a.z+(M.z-a.z)*k/8})}
+  const near=(x,z)=>{let bd=1e18,by=0;for(const q of route){const d=(q.x-x)**2+(q.z-z)**2;if(d<bd){bd=d;by=q.y}}return[Math.sqrt(bd),by]};
+  const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const ground=(x,z)=>{const[d,y]=near(x,z);const n=Math.sin(x*.00031)*Math.cos(z*.00027)+.5*Math.sin(x*.00071+z*.00053);
+    return y-JX.gnd+n*500+ss(6500,16000,d)*(15000+4500*n)};
+  JX.gnd=JX.gnd||4800;
+  const killY=(cp,pl)=>ground(pl.p.x,pl.p.z)+300;
+  return{name:'Jungle',theme:'jungle',route,ground,near,cols,cps,deco,ramps,nst:1,lowest:mY-3700,ox:OX,noCp:true,killY,goal,gorilla:{M,mY,h,F,R:Rr,MW,MH}};
 }
 
 function newPlayer(sp,yaw){return{p:{x:sp.x,y:sp.y,z:sp.z},v:{x:0,y:0,z:0},yaw:yaw||0,ground:false,gn:{x:0,y:1,z:0},onRamp:false,lastRamp:-1}}
@@ -493,7 +504,7 @@ function buildJungle(M){
   const G=new THREE.Group();scene.add(G);
   // textures
   const barkV=cv(512,1024,(g,w,h)=>{g.fillStyle='#4e3a2b';g.fillRect(0,0,w,h);
-    for(let i=0;i<260;i++){const x=rnd()*w,lw=2+rnd()*9;g.fillStyle=`rgba(${rnd()<.5?20:120},${rnd()<.5?14:92},${rnd()<.5?8:64},${.25+rnd()*.35})`;g.fillRect(x,0,lw,h)}
+    for(let i=0;i<260;i++){const x=rnd()*w,lw=2+rnd()*9;g.fillStyle=rnd()<.5?`rgba(120,100,78,${.2+rnd()*.3})`:`rgba(22,16,10,${.25+rnd()*.35})`;g.fillRect(x,0,lw,h)}
     for(let i=0;i<70;i++){g.fillStyle=`rgba(70,96,40,${.25+rnd()*.35})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,10+rnd()*40,20+rnd()*90,0,0,7);g.fill()}
     noise(g,w,h,26)});
   const barkVB=cv(512,1024,(g,w,h)=>{g.fillStyle='#888';g.fillRect(0,0,w,h);for(let i=0;i<300;i++){g.fillStyle=rnd()<.5?'#333':'#bbb';g.fillRect(rnd()*w,0,2+rnd()*6,h)}noise(g,w,h,30)},true);
@@ -518,56 +529,65 @@ function buildJungle(M){
   floorT.repeat.set(60,60);
   M.rampMat=new THREE.MeshStandardMaterial({map:barkR,bumpMap:barkRB,bumpScale:2,roughness:.9,metalness:0});
   M.platMat=new THREE.MeshStandardMaterial({map:cv(512,512,(g,w,h)=>{g.fillStyle='#6a4c33';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=64){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,y,w,4);for(let i=0;i<30;i++){g.fillStyle=`rgba(${rnd()<.5?30:150},${rnd()<.5?20:110},10,.25)`;g.fillRect(0,y+4+rnd()*58,w,1+rnd()*2)}}noise(g,w,h,18)}),roughness:.85});
-  // route points, so nothing decorative crosses the line you surf
-  const route=[];for(const r of M.ramps)for(let t=0;t<=1;t+=.04)route.push({x:r.o.x+r.uy.x*r.H+r.uz.x*r.L*t,y:r.o.y+r.uy.y*r.H+r.uz.y*r.L*t,z:r.o.z+r.uy.z*r.H+r.uz.z*r.L*t});
-  const g0=M.gorilla;route.push({x:g0.M.x,y:g0.mY,z:g0.M.z});route.push({x:M.cps[0].spawn.x,y:M.cps[0].spawn.y,z:M.cps[0].spawn.z});
-  const clear=(x,z,r)=>route.every(p=>(p.x-x)**2+(p.z-z)**2>(r)**2)&&(g0.M.x-x)**2+(g0.M.z-z)**2>(r+8000)**2;
-  const xs=route.map(p=>p.x),zs=route.map(p=>p.z);const bx0=Math.min(...xs)-9000,bx1=Math.max(...xs)+9000,bz0=Math.min(...zs)-9000,bz1=Math.max(...zs)+9000;
-  const floorY=M.lowest-2600,topY=M.cps[0].spawn.y+9000;
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0+60000,bz1-bz0+60000),new THREE.MeshLambertMaterial({map:floorT}));floor.rotation.x=-Math.PI/2;floor.position.set((bx0+bx1)/2,floorY,(bz0+bz1)/2);G.add(floor);
+  // the ground: a jungle valley under the route with tall mountains on both sides (same shape the game uses for falling)
+  const route=M.route,g0=M.gorilla;
+  const clear=(x,z,r)=>M.near(x,z)[0]>r&&(g0.M.x-x)**2+(g0.M.z-z)**2>(r+8000)**2;
+  const xs=route.map(p=>p.x),zs=route.map(p=>p.z);const PAD=30000,bx0=Math.min(...xs)-PAD,bx1=Math.max(...xs)+PAD,bz0=Math.min(...zs)-PAD,bz1=Math.max(...zs)+PAD;
+  {const NX=170,NZ=Math.round(NX*(bz1-bz0)/(bx1-bx0));const geo=new THREE.PlaneGeometry(bx1-bx0,bz1-bz0,NX,NZ);geo.rotateX(-Math.PI/2);
+   const pos=geo.attributes.position,cols=new Float32Array(pos.count*3),c=new THREE.Color();
+   for(let i=0;i<pos.count;i++){const x=pos.getX(i)+(bx0+bx1)/2,z=pos.getZ(i)+(bz0+bz1)/2;const[d,ry]=M.near(x,z);const y=M.ground(x,z);pos.setY(i,y);
+     const hgt=(y-(ry-4800))/20000,n=Math.sin(x*.0021)*Math.sin(z*.0017);   // low: dark jungle green; high: lighter green with rock showing
+     c.setRGB(.11+.05*n+hgt*.10,.20+.05*n+hgt*.06,.08+hgt*.08);if(hgt>.75&&n>.2)c.setRGB(.30,.30,.27);cols.set([c.r,c.g,c.b],i*3)}
+   geo.setAttribute('color',new THREE.BufferAttribute(cols,3));geo.computeVertexNormals();
+   const gm=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map:floorT,vertexColors:true}));floorT.repeat.set(120,120);gm.position.set((bx0+bx1)/2,0,(bz0+bz1)/2);G.add(gm)}
+  barkV.repeat.set(3,5);barkVB.repeat.set(3,5);
   const trunkMat=new THREE.MeshStandardMaterial({map:barkV,bumpMap:barkVB,bumpScale:3,roughness:.95});
   const leafMat=new THREE.MeshLambertMaterial({map:leafT,alphaTest:.45,side:THREE.DoubleSide});
   const leaves=[];const vineMat=new THREE.MeshLambertMaterial({color:lin('#3d4a24')});
   const trees=[];
-  for(let tries=0;trees.length<140&&tries<6000;tries++){
-    const x=bx0+rnd()*(bx1-bx0),z=bz0+rnd()*(bz1-bz0),r=260+rnd()*520;
-    if(!clear(x,z,r+1500))continue;if(trees.some(t=>(t.x-x)**2+(t.z-z)**2<(t.r+r+900)**2))continue;
-    const H=topY-floorY+rnd()*3000;trees.push({x,z,r,H});
-    const tg=new THREE.CylinderGeometry(r*.62,r,H,24,8,true);{const p=tg.attributes.position;for(let j=0;j<p.count;j++){const a=Math.atan2(p.getZ(j),p.getX(j)),yy=p.getY(j);
-      const k=1+.07*Math.sin(a*5+yy*.002)+.05*Math.sin(a*11);p.setX(j,p.getX(j)*k);p.setZ(j,p.getZ(j)*k)}tg.computeVertexNormals()}
-    barkV.repeat.set(3,H/2200);
-    const tm=new THREE.Mesh(tg,trunkMat);tm.position.set(x,floorY+H/2,z);G.add(tm);
-    // root flare at the floor
-    const fl=new THREE.Mesh(new THREE.CylinderGeometry(r,r*2.6,1600,24,1,true),trunkMat);fl.position.set(x,floorY+800,z);G.add(fl);
-    // canopy crown
-    const cy=floorY+H;for(let k=0;k<38;k++){const a=rnd()*6.3,d=rnd()*2600,yy=cy-600+rnd()*1400;leaves.push([x+Math.cos(a)*d,yy,z+Math.sin(a)*d,1400+rnd()*1500])}
-    // a few side branches with leaf clumps, kept away from the route
-    for(let b=0;b<3;b++){const a=rnd()*6.3,yy=floorY+H*(.45+rnd()*.45),Lb=1600+rnd()*2200;const ex=x+Math.cos(a)*(r+Lb),ez=z+Math.sin(a)*(r+Lb);
+  // trees stand on the ground close to the route (never on it), tall enough to tower over the ramps
+  for(let tries=0;trees.length<170&&tries<9000;tries++){
+    const k=Math.floor(rnd()*route.length),q=route[k],a=rnd()*6.3,dd=1900+rnd()*6500,x=q.x+Math.cos(a)*dd,z=q.z+Math.sin(a)*dd,r=240+rnd()*480;
+    if(!clear(x,z,r+1700))continue;if(trees.some(t=>(t.x-x)**2+(t.z-z)**2<(t.r+r+1100)**2))continue;
+    const gy=M.ground(x,z)-300,ny=M.near(x,z)[1];const H=Math.max(6000,ny+4500+rnd()*4000-gy);trees.push({x,z,r,H,gy});
+    const tg=new THREE.CylinderGeometry(r*.6,r,H,20,8,true);{const p=tg.attributes.position;for(let j=0;j<p.count;j++){const aa=Math.atan2(p.getZ(j),p.getX(j)),yy=p.getY(j);
+      const kk=1+.07*Math.sin(aa*5+yy*.002)+.05*Math.sin(aa*11);p.setX(j,p.getX(j)*kk);p.setZ(j,p.getZ(j)*kk)}tg.computeVertexNormals()}
+    const tm=new THREE.Mesh(tg,trunkMat);tm.position.set(x,gy+H/2,z);G.add(tm);
+    const fl=new THREE.Mesh(new THREE.CylinderGeometry(r,r*2.6,1600,20,1,true),trunkMat);fl.position.set(x,gy+800,z);G.add(fl);
+    const cy=gy+H;for(let kk=0;kk<34;kk++){const aa=rnd()*6.3,d=rnd()*2600,yy=cy-600+rnd()*1400;leaves.push([x+Math.cos(aa)*d,yy,z+Math.sin(aa)*d,1400+rnd()*1500])}
+    for(let b=0;b<3;b++){const aa=rnd()*6.3,yy=gy+H*(.5+rnd()*.4),Lb=1400+rnd()*1800;const ex=x+Math.cos(aa)*(r+Lb),ez=z+Math.sin(aa)*(r+Lb);
       if(!clear(ex,ez,1500))continue;
-      const bg=new THREE.CylinderGeometry(r*.12,r*.25,Lb,10,1,true);const bm=new THREE.Mesh(bg,trunkMat);
-      bm.position.set(x+Math.cos(a)*(r+Lb/2),yy+Lb*.15,z+Math.sin(a)*(r+Lb/2));bm.lookAt(ex,yy+Lb*.3,ez);bm.rotateX(Math.PI/2);G.add(bm);
-      for(let k=0;k<14;k++)leaves.push([ex+(rnd()-.5)*1500,yy+Lb*.3+(rnd()-.3)*900,ez+(rnd()-.5)*1500,900+rnd()*900]);
-      // hanging vine from the branch tip
-      if(rnd()<.8){const vl=2500+rnd()*7000;const pts=[];for(let s=0;s<=10;s++)pts.push(new THREE.Vector3(ex+Math.sin(s*.7)*60,yy+Lb*.3-vl*s/10,ez+Math.cos(s*.5)*60));
-        G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,22+rnd()*18,5,false),vineMat))}}
+      const bm=new THREE.Mesh(new THREE.CylinderGeometry(r*.12,r*.25,Lb,10,1,true),trunkMat);
+      bm.position.set(x+Math.cos(aa)*(r+Lb/2),yy+Lb*.15,z+Math.sin(aa)*(r+Lb/2));bm.lookAt(ex,yy+Lb*.3,ez);bm.rotateX(Math.PI/2);G.add(bm);
+      for(let kk=0;kk<14;kk++)leaves.push([ex+(rnd()-.5)*1500,yy+Lb*.3+(rnd()-.3)*900,ez+(rnd()-.5)*1500,900+rnd()*900]);
+      if(rnd()<.7){const vl=Math.min(yy+Lb*.3-gy-500,2500+rnd()*6000);if(vl>800){const pts=[];for(let st=0;st<=10;st++)pts.push(new THREE.Vector3(ex+Math.sin(st*.7)*60,yy+Lb*.3-vl*st/10,ez+Math.cos(st*.5)*60));
+        G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,22+rnd()*18,5,false),vineMat))}}}
   }
+  // undergrowth on the valley floor and jungle covering the lower mountain slopes
+  for(let i=0;i<1400;i++){const q=route[Math.floor(rnd()*route.length)],a=rnd()*6.3,dd=1500+rnd()*14000,x=q.x+Math.cos(a)*dd,z=q.z+Math.sin(a)*dd;
+    if(!clear(x,z,1200))continue;const y=M.ground(x,z);leaves.push([x,y+500+rnd()*800,z,1800+rnd()*2200])}
   // vines strung between nearby trees, sagging, never across the route
-  for(let i=0;i<trees.length;i++)for(let j=i+1;j<trees.length;j++){const a=trees[i],b=trees[j];const d=Math.hypot(a.x-b.x,a.z-b.z);if(d>9000||rnd()>.35)continue;
-    const y0=floorY+Math.min(a.H,b.H)*(.5+rnd()*.4),sag=d*.25;const pts=[];let okv=true;
-    for(let s=0;s<=12;s++){const t=s/12,px=a.x+(b.x-a.x)*t,pz=a.z+(b.z-a.z)*t,py=y0-sag*4*t*(1-t);if(!clear(px,pz,900))okv=false;pts.push(new THREE.Vector3(px,py,pz))}
+  for(let i=0;i<trees.length;i++)for(let j=i+1;j<trees.length;j++){const a=trees[i],b=trees[j];const d=Math.hypot(a.x-b.x,a.z-b.z);if(d>8000||rnd()>.3)continue;
+    const y0=Math.min(a.gy+a.H,b.gy+b.H)-1500-rnd()*3000,sag=d*.25;const pts=[];let okv=true;
+    for(let st=0;st<=12;st++){const t=st/12,px=a.x+(b.x-a.x)*t,pz=a.z+(b.z-a.z)*t,py=y0-sag*4*t*(1-t);if(!clear(px,pz,900)||py<M.ground(px,pz))okv=false;pts.push(new THREE.Vector3(px,py,pz))}
     if(okv)G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,30,5,false),vineMat))}
   // leaf clumps: one instanced mesh of crossed leaf cards
   {const card=new THREE.PlaneGeometry(1,1);const im=new THREE.InstancedMesh(card,leafMat,leaves.length*2);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=new THREE.Vector3(),ps=new THREE.Vector3();const col=new THREE.Color();
-   let n=0;for(const [x,y,z,s] of leaves)for(let k=0;k<2;k++){e.set((rnd()-.5)*1.2,rnd()*6.3,(rnd()-.5)*1.2);q.setFromEuler(e);sc.set(s,s*(.7+rnd()*.5),s);ps.set(x,y,z);m4.compose(ps,q,sc);im.setMatrixAt(n,m4);
+   let n=0;for(const [x,y,z,sz] of leaves)for(let k=0;k<2;k++){e.set((rnd()-.5)*1.2,rnd()*6.3,(rnd()-.5)*1.2);q.setFromEuler(e);sc.set(sz,sz*(.7+rnd()*.5),sz);ps.set(x,y,z);m4.compose(ps,q,sc);im.setMatrixAt(n,m4);
      col.setHSL(.24+rnd()*.08,.45+rnd()*.25,.32+rnd()*.18);im.setColorAt(n,col);n++}
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;G.add(im)}
-  // sun shafts through the canopy and drifting mist layers
-  const shaftMat=new THREE.MeshBasicMaterial({map:shaftT,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.5,side:THREE.DoubleSide,fog:false});
-  for(let i=0;i<34;i++){const x=bx0+rnd()*(bx1-bx0),z=bz0+rnd()*(bz1-bz0);const w=900+rnd()*1600,hh=18000+rnd()*8000;
-    for(let k=0;k<2;k++){const sm=new THREE.Mesh(new THREE.PlaneGeometry(w,hh),shaftMat);sm.position.set(x,topY-hh*.45,z);sm.rotation.set(0,k*Math.PI/2+rnd(),0);sm.rotateZ(.35);G.add(sm)}}
-  mistT.repeat.set(8,8);
-  for(let i=0;i<5;i++){const mm=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0+40000,bz1-bz0+40000),new THREE.MeshBasicMaterial({map:mistT,transparent:true,depthWrite:false,opacity:.55,color:lin('#cfe0c8')}));
-    mm.rotation.x=-Math.PI/2;mm.position.set((bx0+bx1)/2,Math.min(floorY+1500+i*2600,M.gorilla.mY-M.gorilla.MH-1600-i*900),(bz0+bz1)/2);G.add(mm)}
+  // sun shafts through the canopy
+  const shaftMat=new THREE.MeshBasicMaterial({map:shaftT,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.45,side:THREE.DoubleSide,fog:false});
+  for(let i=0;i<30;i++){const q=route[Math.floor(rnd()*route.length)],x=q.x+(rnd()-.5)*12000,z=q.z+(rnd()-.5)*12000;const w=900+rnd()*1600,hh=16000+rnd()*6000;
+    for(let k=0;k<2;k++){const sm=new THREE.Mesh(new THREE.PlaneGeometry(w,hh),shaftMat);sm.position.set(x,q.y+9000-hh*.45,z);sm.rotation.set(0,k*Math.PI/2+rnd(),0);sm.rotateZ(.35);G.add(sm)}}
+  // merge the static trunks, branches and vines into a few meshes (far fewer draw calls on phones)
+  {const groups=new Map();G.updateMatrixWorld(true);
+   for(const o of [...G.children])if(o.isMesh&&!o.isInstancedMesh&&(o.material===trunkMat||o.material===vineMat)){if(!groups.has(o.material))groups.set(o.material,[]);groups.get(o.material).push(o)}
+   for(const [mat,list] of groups){let n=0;const parts=list.map(o=>{const g=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone());g.applyMatrix4(o.matrix);n+=g.attributes.position.count;return g});
+     const P=new Float32Array(n*3),N=new Float32Array(n*3),U=new Float32Array(n*2);let k=0;
+     for(const g of parts){P.set(g.attributes.position.array,k*3);N.set(g.attributes.normal.array,k*3);if(g.attributes.uv)U.set(g.attributes.uv.array,k*2);k+=g.attributes.position.count;g.dispose()}
+     const mg=new THREE.BufferGeometry();mg.setAttribute('position',new THREE.BufferAttribute(P,3));mg.setAttribute('normal',new THREE.BufferAttribute(N,3));mg.setAttribute('uv',new THREE.BufferAttribute(U,2));
+     for(const o of list){G.remove(o);o.geometry.dispose()}G.add(new THREE.Mesh(mg,mat))}}
   buildGorilla(M,G,rnd);
   return G;
 }
@@ -575,52 +595,73 @@ function buildJungle(M){
 function buildGorilla(M,G,rnd){
   const g=M.gorilla,MW=g.MW,MH=g.MH;
   const grp=new THREE.Group();grp.position.set(g.M.x,g.mY,g.M.z);grp.rotation.y=g.h;G.add(grp); // local +z faces you as you fly in
-  const furT=cv(512,512,(c,w,h)=>{c.fillStyle='#2b2724';c.fillRect(0,0,w,h);for(let i=0;i<5000;i++){const x=rnd()*w,y=rnd()*h,l=6+rnd()*18,a=1.3+rnd()*.5;
-    c.strokeStyle=`rgba(${rnd()<.5?10:90},${rnd()<.5?9:84},${rnd()<.5?8:80},${.35+rnd()*.4})`;c.lineWidth=1+rnd()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke()}});
-  furT.repeat.set(4,4);
-  const furB=cv(512,512,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let i=0;i<5000;i++){const x=rnd()*w,y=rnd()*h,l=6+rnd()*18;c.strokeStyle=rnd()<.5?'#222':'#ddd';c.lineWidth=1+rnd()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+l*.2,y+l);c.stroke()}},true);
-  furB.repeat.set(4,4);
-  const fur=new THREE.MeshStandardMaterial({map:furT,bumpMap:furB,bumpScale:6,roughness:.95,color:lin('#c9c1b8')});
-  const silver=new THREE.MeshStandardMaterial({map:furT,bumpMap:furB,bumpScale:6,roughness:.95,color:lin('#d8d6d2')});
-  const skin=new THREE.MeshStandardMaterial({color:lin('#2c2a2c'),roughness:.6,metalness:.05});const skinF=new THREE.MeshStandardMaterial({color:lin('#3b3738'),roughness:.5,metalness:.05});
-  const lipM=new THREE.MeshStandardMaterial({color:lin('#2a2628'),roughness:.75});
-  const inside=new THREE.MeshStandardMaterial({color:lin('#6e1f2a'),roughness:.6,side:THREE.BackSide});
-  const tongueM=new THREE.MeshStandardMaterial({color:lin('#b04a5a'),roughness:.45});
-  const toothM=new THREE.MeshStandardMaterial({color:lin('#e9e2cc'),roughness:.35});
-  const eyeM=new THREE.MeshStandardMaterial({color:lin('#b8862a'),roughness:.2,emissive:lin('#3a2504')});
-  const pupilM=new THREE.MeshStandardMaterial({color:0x050505,roughness:.1});
-  const blob=(mat,x,y,z,rx,ry,rz,bump)=>{const geo=new THREE.SphereGeometry(1,48,32);if(bump){const p=geo.attributes.position;for(let j=0;j<p.count;j++){const k=1+bump*(Math.sin(p.getX(j)*17)*Math.sin(p.getY(j)*13)*Math.sin(p.getZ(j)*15));p.setXYZ(j,p.getX(j)*k,p.getY(j)*k,p.getZ(j)*k)}geo.computeVertexNormals()}
-    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(rx,ry,rz);grp.add(m);return m};
-  // head and crest
-  blob(fur,0,2700,-1500,2900,2600,2500,.03);
-  blob(fur,0,4700,-2300,1100,1500,2200,.03);
-  // face: bare dark skin plate, heavy brow, deep-set amber eyes, broad nose
-  blob(skinF,0,2350,350,2250,1450,1050,.01);
-  blob(skin,0,3050,950,2350,430,620,.02);
-  for(const sd of[-1,1]){blob(eyeM,sd*860,2500,1180,240,200,150);blob(pupilM,sd*860,2500,1300,100,100,50)}
-  blob(skinF,0,1750,1250,720,520,520,.01);
-  for(const sd of[-1,1])blob(pupilM,sd*270,1600,1700,170,100,90);
-  // thick lips and cheeks framing the open mouth (kept outside the opening you fly through)
-  blob(skin,0,MH+380,700,MW*1.2,420,760,.01);
-  blob(skin,0,-MH-420,650,MW*1.15,480,820,.01);
-  for(const sd of[-1,1])blob(skin,sd*(MW+430),0,620,480,MH*1.2,760,.01);
-  // inside of the mouth and the tongue you land on
-  blob(inside,0,0,-1300,MW+450,MH+380,1700);
-  blob(tongueM,0,-MH-40,-1000,MW*.78,110,1100);
-  // teeth: big canines at the corners, a row in between
-  const tooth=(x,y,len,r,down)=>{const c=new THREE.Mesh(new THREE.ConeGeometry(r,len,20),toothM);c.position.set(x,y+(down?-len/2:len/2),260);if(down)c.rotation.z=Math.PI;grp.add(c)};
-  for(const sd of[-1,1]){tooth(sd*MW*.72,MH*.98,620,130,true);tooth(sd*MW*.72,-MH*.98,520,120,false)}
-  for(let i=-3;i<=3;i++){const x=i*MW*.18;tooth(x,MH,200,90,true);tooth(x,-MH,170,85,false)}
-  // lower jaw, chin, neck and a massive body sinking into the mist
-  blob(skin,0,-1250,-150,2100,820,1250);
-  blob(fur,0,-1900,-1300,2800,1500,2400,.03);
-  blob(fur,0,-7200,-3800,6400,6000,5000,.025);
-  blob(silver,0,-6200,-7600,4800,4200,2600,.03);
-  // shoulders and arms raised beside the head
-  for(const sd of[-1,1]){blob(fur,sd*4700,-1800,-2700,3000,2900,2700,.03);
-    const ua=blob(fur,sd*6900,1100,-2000,1550,3300,1500,.03);ua.rotation.z=-sd*.55;
-    const fa=blob(fur,sd*7900,5000,-1100,1350,2700,1300,.03);fa.rotation.z=sd*.12;fa.rotation.x=.2;
-    blob(skin,sd*7800,7500,-500,1450,1200,1150,.02)}
+  const furT=cv(512,512,(c,w,h)=>{c.fillStyle='#1e1b19';c.fillRect(0,0,w,h);for(let i=0;i<7000;i++){const x=rnd()*w,y=rnd()*h,l=6+rnd()*18,a=1.3+rnd()*.5,v=rnd();
+    c.strokeStyle=`rgba(${8+v*70|0},${7+v*64|0},${6+v*60|0},${.35+rnd()*.4})`;c.lineWidth=1+rnd()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke()}});
+  furT.repeat.set(5,5);
+  const furB=cv(512,512,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let i=0;i<6000;i++){const x=rnd()*w,y=rnd()*h,l=6+rnd()*18;c.strokeStyle=rnd()<.5?'#222':'#ddd';c.lineWidth=1+rnd()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+l*.2,y+l);c.stroke()}},true);
+  furB.repeat.set(5,5);
+  // strands for the fur shells: alpha dots, thinner further out
+  const strandT=cv(256,256,(c,w,h)=>{c.clearRect(0,0,w,h);for(let i=0;i<2600;i++){const v=rnd();c.fillStyle=`rgba(${30+v*60|0},${27+v*55|0},${24+v*50|0},${.4+rnd()*.6})`;c.fillRect(rnd()*w,rnd()*h,2.6,2.6)}});
+  strandT.repeat.set(7,7);
+  const wrinkB=cv(512,512,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let i=0;i<260;i++){const y=rnd()*h,x=rnd()*w;c.strokeStyle=rnd()<.6?'rgba(30,30,30,.7)':'rgba(220,220,220,.5)';c.lineWidth=1+rnd()*3;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+40+rnd()*60,y+(rnd()-.5)*20,x+90+rnd()*120,y+(rnd()-.5)*12);c.stroke()}noise(c,w,h,40)},true);
+  wrinkB.repeat.set(3,3);
+  const fur=new THREE.MeshStandardMaterial({map:furT,bumpMap:furB,bumpScale:6,roughness:.95,color:lin('#c4bcb2')});
+  const silver=new THREE.MeshStandardMaterial({map:furT,bumpMap:furB,bumpScale:6,roughness:.95,color:lin('#f2efe9'),emissive:lin('#1a1918')});
+  const skin=new THREE.MeshStandardMaterial({color:lin('#232124'),roughness:.55,metalness:.04,bumpMap:wrinkB,bumpScale:5});
+  const skinF=new THREE.MeshStandardMaterial({color:lin('#3d3839'),roughness:.48,metalness:.04,bumpMap:wrinkB,bumpScale:5});
+  const inside=new THREE.MeshStandardMaterial({color:lin('#7a2230'),emissive:lin('#3a0a12'),roughness:.55,side:THREE.BackSide});
+  const gum=new THREE.MeshStandardMaterial({color:lin('#4a2a30'),roughness:.4});
+  const tongueM=new THREE.MeshStandardMaterial({color:lin('#b04a5a'),emissive:lin('#3a1016'),roughness:.4});
+  const toothM=new THREE.MeshStandardMaterial({color:lin('#dcd1ad'),roughness:.3});
+  const eyeM=new THREE.MeshStandardMaterial({color:lin('#4a2a10'),roughness:.12,emissive:lin('#120800')});
+  const pupilM=new THREE.MeshStandardMaterial({color:0x040404,roughness:.1});
+  const shells=[1,2,3,4,5].map(k=>new THREE.MeshStandardMaterial({map:strandT,alphaTest:.25+k*.11,transparent:false,roughness:1,color:lin('#cfc7bc'),side:THREE.FrontSide}));
+  const silverShells=[1,2,3,4,5].map(k=>new THREE.MeshStandardMaterial({map:strandT,alphaTest:.25+k*.11,roughness:1,color:lin('#ffffff'),emissive:lin('#2a2826')}));
+  const sphHi=new THREE.SphereGeometry(1,48,32),sphLo=new THREE.SphereGeometry(1,30,20);
+  const lumpy=(amt)=>{const geo=sphHi.clone();const p=geo.attributes.position;for(let j=0;j<p.count;j++){const k=1+amt*(Math.sin(p.getX(j)*17)*Math.sin(p.getY(j)*13)*Math.sin(p.getZ(j)*15));p.setXYZ(j,p.getX(j)*k,p.getY(j)*k,p.getZ(j)*k)}geo.computeVertexNormals();return geo};
+  // a body part; furry parts get 5 shells of strands so the silhouette is soft and hairy
+  const blob=(mat,x,y,z,rx,ry,rz,bump,rot)=>{const m=new THREE.Mesh(bump?lumpy(bump):sphHi,mat);m.position.set(x,y,z);m.scale.set(rx,ry,rz);if(rot)m.rotation.set(rot[0],rot[1],rot[2]);grp.add(m);
+    if(mat===fur||mat===silver){const sh=mat===fur?shells:silverShells;const L=Math.min(rx,ry,rz);for(let k=1;k<=5;k++){const o=new THREE.Mesh(sphLo,sh[k-1]);const f=1+k*Math.min(.03,70/L);o.position.copy(m.position);o.rotation.copy(m.rotation);o.scale.set(rx*f,ry*f,rz*f);grp.add(o)}}
+    return m};
+  // head: big skull with a tall crest at the back
+  blob(fur,0,3800,-1900,2900,2700,2600,.02);
+  blob(fur,0,5900,-2900,1300,2000,2300,.02,[-.35,0,0]);
+  // bare face: wrinkled skin, a heavy overhanging brow, small deep-set eyes, broad flat nose with flared nostrils
+  blob(skinF,0,2700,300,2150,1400,1150,.008);
+  for(const sd of[-1,1])blob(skin,sd*720,3000,1100,1050,360,560,.015,[.1,0,sd*.14]);
+  blob(skin,0,3050,900,700,300,500,.015);
+  for(const sd of[-1,1]){blob(skin,sd*820,2600,1150,330,190,160);blob(eyeM,sd*820,2600,1250,170,150,90);blob(pupilM,sd*820,2600,1320,70,70,30)}
+  blob(skinF,0,1850,1400,820,560,560,.01);
+  blob(skinF,0,2400,1350,380,600,380,.01);
+  for(const sd of[-1,1]){blob(skinF,sd*520,1750,1500,330,330,320,.01);blob(pupilM,sd*330,1660,1820,190,110,110)}
+  // thick lips and puffed cheeks framing the open mouth (outside the opening you fly through)
+  blob(skin,0,MH+380,700,MW*1.2,420,760,.012);
+  blob(skin,0,-MH-420,650,MW*1.15,480,820,.012);
+  for(const sd of[-1,1])blob(skin,sd*(MW+430),0,620,480,MH*1.2,760,.012);
+  // fur ruff around the face
+  for(const sd of[-1,1]){blob(fur,sd*2750,1700,-300,900,2200,1200,.03);blob(fur,sd*2650,-1500,-500,1100,1000,1000,.03)}
+  // inside the mouth: dark throat, gums, tongue
+  blob(inside,0,0,-900,MW+450,MH+380,1300);
+  blob(gum,0,MH-40,250,MW*.95,120,300);blob(gum,0,-MH+40,250,MW*.95,120,300);
+  blob(tongueM,0,-MH-40,-700,MW*.78,140,900);
+  // teeth: long canines at the corners, a row in between
+  const tooth=(x,y,len,r,down)=>{const c=new THREE.Mesh(new THREE.ConeGeometry(r,len,16),toothM);c.position.set(x,y+(down?-len/2:len/2),300);if(down)c.rotation.z=Math.PI;grp.add(c)};
+  for(const sd of[-1,1]){tooth(sd*MW*.72,MH*.95,680,135,true);tooth(sd*MW*.72,-MH*.95,560,125,false)}
+  for(let i=-3;i<=3;i++){const x=i*MW*.18;tooth(x,MH*.97,190,100,true);tooth(x,-MH*.97,160,95,false)}
+  // chin and neck
+  blob(skin,0,-2050,-250,1900,750,1150,.01);
+  blob(fur,0,-2600,-2200,2900,1400,2300,.03);
+  // massive hunched body: huge shoulders, a silver saddle on the back
+  blob(fur,0,-4600,-6200,6200,4800,4800,.02);
+  blob(silver,0,-1200,-8200,4700,3000,3400,.02);
+  for(const sd of[-1,1]){
+    blob(fur,sd*4900,-900,-3400,3100,2900,2900,.025);
+    // knuckle-walking arms: long thick upper arm, forearm down to the ground, big knuckled hand
+    blob(fur,sd*6500,-2900,-2400,1700,3100,1800,.03,[.25,0,-sd*.25]);
+    blob(fur,sd*7200,-6300,-1300,1450,2700,1500,.03,[.1,0,-sd*.08]);
+    blob(skin,sd*7300,-8700,-300,1500,850,1500,.02);
+    for(let f=0;f<4;f++)blob(skin,sd*(6650+f*430),-8900,700,260,330,420,.01);
+  }
 }
 
 /* ---------- input ---------- */
@@ -737,7 +778,7 @@ function jungleAmb(on){ambOn=on;if(!ac)return;
     const src=A.createBufferSource();src.buffer=n;src.loop=true;const bp=A.createBiquadFilter();bp.type='bandpass';bp.frequency.value=4600;bp.Q.value=9;
     const trem=A.createGain();trem.gain.value=.5;const lfo=A.createOscillator();lfo.frequency.value=13;const lg=A.createGain();lg.gain.value=.5;lfo.connect(lg);lg.connect(trem.gain);
     const g=A.createGain();g.gain.value=0;src.connect(bp);bp.connect(trem);trem.connect(g);g.connect(A.destination);src.start();lfo.start();
-    amb={g,iv:setInterval(()=>{if(!ambOn||menuOpen||Math.random()<.45)return;const t=A.currentTime+Math.random()*.3,f=1800+Math.random()*1800,n=2+Math.floor(Math.random()*4);
+    amb={g,iv:setInterval(()=>{if(!ambOn||menuOpen||Math.random()<.89)return;const t=A.currentTime+Math.random()*.3,f=1800+Math.random()*1800,n=2+Math.floor(Math.random()*4);
       for(let k=0;k<n;k++){const o=A.createOscillator(),og=A.createGain();o.type='sine';const t0=t+k*.13;o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(f*1.5,t0+.07);
         og.gain.setValueAtTime(.0001,t0);og.gain.exponentialRampToValueAtTime(.05,t0+.01);og.gain.exponentialRampToValueAtTime(.0001,t0+.1);o.connect(og);og.connect(A.destination);o.start(t0);o.stop(t0+.12)}},900)}}
   amb.g.gain.setTargetAtTime(on?.05:0,ac.currentTime,.3)}
