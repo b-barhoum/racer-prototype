@@ -288,7 +288,7 @@ if(isTouch)document.body.classList.add('touch');
 
 /* ---------- settings ---------- */
 const store={get(k,d){try{const v=localStorage.getItem('surfproto.'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem('surfproto.'+k,JSON.stringify(v))}catch(_){}}};
-const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1},store.get('settings',{}));
+const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1,gflip:false},store.get('settings',{}));
 const saveS=()=>store.set('settings',S);
 const BEST_KEYS=['best','best_long'];
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
@@ -472,13 +472,16 @@ function readKeys(){for(const k in tk)tk[k]=0;for(const p of ptrs.values()){if(p
 /* ---------- motion look: turn by moving the phone (gyroscope) ---------- */
 let gyroOn=false,gyroSeen=false,gyX=0,gyY=0,gyT=0;
 function orientAngle(){const o=screen.orientation&&screen.orientation.angle;return o!=null?o:(window.orientation||0)}
+// iPhone Safari reports rotationRate with alpha/beta/gamma around the phone's x/y/z axes (other browsers: z/x/y)
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function onMotion(e){const r=e.rotationRate;if(!r||r.beta==null)return;if(!gyroSeen&&gyroOn)gyroMsg('');gyroSeen=true;
   const now=performance.now(),dt=gyT?Math.min(.05,(now-gyT)/1000):0;gyT=now;if(!gyroOn||menuOpen||!dt)return;
-  const ang=orientAngle(),k=Math.PI/180*dt*S.gsens;
-  // landscape: the long edge is horizontal, so turning left/right is rotation about the phone's short (x) axis
-  if(ang===90){gyX+=r.beta*k;gyY+=-r.gamma*k}
-  else if(ang===-90||ang===270){gyX+=-r.beta*k;gyY+=r.gamma*k}
-  else{gyX+=r.gamma*k;gyY+=r.beta*k}}
+  const rx=IOS?r.alpha:r.beta,ry=IOS?r.beta:r.gamma,rz=IOS?r.gamma:r.alpha; // deg/s around the phone's x (short edge), y (long edge), z (out of screen)
+  const ang=orientAngle(),k=Math.PI/180*dt*S.gsens,side=S.gflip?-1:1;
+  if(ang===90||ang===-90||ang===270){const sg=ang===90?1:-1;
+    // tilt like a steering wheel (z) to look left/right; tip the top edge away (y) to look up, toward you to look down
+    gyX+=rz*k*side;gyY+=sg*ry*k}
+  else{gyX+=rz*k*side;gyY+=rx*k}}
 function gyroMsg(t){$('gyro').textContent=t||''}
 async function enableGyro(){
   if(!window.DeviceMotionEvent){gyroMsg('This device has no motion sensor.');return false}
@@ -578,7 +581,7 @@ function intro(){openMenu(`<h1>Surf</h1>
   <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
   ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button></div></div>`:''}
   <div class="tips"><div><b>Stay on the ramp</b>Hold D when the ramp is on your right, A when it is on your left.${S.ctrl==='split'?'':' Slide your thumb across to switch.'}</div>
-  <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Move the phone to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
+  <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Tilt the phone left or right like a steering wheel to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
   <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div></div>
   <button class="go" id="play">Play</button>${isTouch?'':'<p>Keys: WASD, Space, R restart, T checkpoint, Esc settings</p>'}`);
   for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();intro()};
@@ -590,8 +593,9 @@ function finishCard(t,pb){const b=bests[mi];openMenu(`<h1>${pb?'New best time':'
   $('again').onclick=()=>{restart();closeMenu()};$('other').onclick=intro}
 function openSettings(){openMenu(`<h1>Settings</h1>
   ${isTouch?`<div class="row"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button></div></div>
-  <p style="text-align:left;font-size:14px;margin:0 0 6px">${S.ctrl==='split'?'A bottom left, D bottom right. Move the phone to turn. Touch anywhere else to hop or fine-tune by dragging.':'A and D bottom left. Drag anywhere else to turn and hold to hop.'}</p>
+  <p style="text-align:left;font-size:14px;margin:0 0 6px">${S.ctrl==='split'?'A bottom left, D bottom right. Tilt the phone like a steering wheel to turn, tip it to look up or down. Touch anywhere else to hop or fine-tune by dragging.':'A and D bottom left. Drag anywhere else to turn and hold to hop.'}</p>
   ${S.ctrl==='split'?`<div class="row"><span>Motion speed</span><input type="range" id="gsens" min="0.5" max="3" step="0.05" value="${S.gsens}"><b id="gsensv">${Math.round(S.gsens*100)}%</b></div>`:''}`:''}
+  ${isTouch&&S.ctrl==='split'?`<div class="row"><span>Reverse motion left and right</span><div class="seg"><button data-g="0" class="${!S.gflip?'sel':''}">Off</button><button data-g="1" class="${S.gflip?'sel':''}">On</button></div></div>`:''}
   <div class="row"><span>${S.ctrl==='split'&&isTouch?'Drag speed':'Look speed'}</span><input type="range" id="sens" min="0.3" max="2" step="0.05" value="${S.sens}"><b id="sensv">${Math.round(S.sens*100)}%</b></div>
   ${isTouch?'':`<div class="row"><span>Mouse speed</span><input type="range" id="mouse" min="0.2" max="3" step="0.05" value="${S.mouse}"><b id="mousev">${Math.round(S.mouse*100)}%</b></div>`}
   <div class="row"><span>Music</span><input type="range" id="musv" min="0" max="1" step="0.05" value="${S.music}"><b id="musvv">${Math.round(S.music*100)}%</b></div>
@@ -602,6 +606,7 @@ function openSettings(){openMenu(`<h1>Settings</h1>
   $('musv').oninput=e=>{setMusic(+e.target.value);$('musvv').textContent=Math.round(S.music*100)+'%'};
   for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();openSettings()};
   if($('gsens'))$('gsens').oninput=e=>{S.gsens=+e.target.value;$('gsensv').textContent=Math.round(S.gsens*100)+'%';saveS()};
+  for(const b of document.querySelectorAll('[data-g]'))b.onclick=()=>{S.gflip=b.dataset.g==='1';saveS();openSettings()};
   for(const b of document.querySelectorAll('[data-i]'))b.onclick=()=>{S.invert=b.dataset.i==='1';saveS();openSettings()};
   $('res').onclick=()=>{if(S.ctrl==='split'&&!gyroOn)enableGyro();closeMenu()};$('hlp').onclick=intro}
 $('bset').onclick=openSettings;$('brs').onclick=()=>{restart();startAudio()};$('bcp').onclick=()=>{toCheckpoint();startAudio()};
