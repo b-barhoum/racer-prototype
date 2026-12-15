@@ -54,6 +54,8 @@ body.split #kw{left:calc(15% - 30px)}
 .touchonly{display:none}
 body.touch .touchonly{display:grid}
 body.touch #keys{display:block}
+body.easy #keys,body.thumb #keys{display:none!important}
+#sync{position:fixed;z-index:3;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));width:140px;height:6px;margin-left:-70px;border-radius:3px;background:rgba(0,0,0,.25);display:none;pointer-events:none}#sync i{position:absolute;top:0;bottom:0;border-radius:3px}#sync:after{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;width:1.5px;background:rgba(255,255,255,.6)}body.easy #sync{display:block}
 /* overlays */
 #menu,#rot{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:rgba(10,14,20,.55);padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #menu.hide,#rot.hide{display:none}
@@ -80,7 +82,7 @@ body.touch #keys{display:block}
 <div id="vig"></div>
 <div class="hud" id="hudb"><div id="spd">0</div><div id="time">0:00.00</div><div id="stage">Stage 1 of 3</div></div>
 <div class="hud" id="best">Best <b id="bestv">none yet</b></div>
-<div class="hud" id="split"></div><div class="hud" id="count"><b></b><small></small></div>
+<div class="hud" id="split"></div><div id="sync"><i></i></div><div class="hud" id="count"><b></b><small></small></div>
 <div class="hud" id="gyro"></div>
 <div class="hud" id="xh"><i></i><i></i><i></i><i></i></div>
 
@@ -687,9 +689,9 @@ function onPtr(e){
   if(e.pointerType==='mouse')return;
   e.preventDefault();const t=e.type,id=e.pointerId;
   if(t==='pointerdown'){startAudio();try{layer.setPointerCapture(id)}catch(_){}
-    const k=keyAt(e.clientX,e.clientY);
+    const k=(S.ctrl==='easy'||S.ctrl==='thumb')?null:keyAt(e.clientX,e.clientY);
     // a finger that lands on a key moves (and can slide between A and D); any other finger hops once surfing, and drags to look
-    ptrs.set(id,k?{t:'k',k}:{t:'w',x:e.clientX,y:e.clientY});
+    ptrs.set(id,k?{t:'k',k}:{t:'w',x:e.clientX,y:e.clientY,side:e.clientX<innerWidth/2?'a':'d'});
     return}
   const p=ptrs.get(id);if(!p)return;
   if(t==='pointermove'){
@@ -709,7 +711,16 @@ const lock=()=>{try{const r=canvas.requestPointerLock();r&&r.catch&&r.catch(()=>
 canvas.addEventListener('mousedown',()=>{if(!isTouch&&document.pointerLockElement!==canvas&&!menuOpen)lock()});
 layer.addEventListener('mousedown',()=>{if(!isTouch&&!menuOpen)lock()});
 addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){yaw-=e.movementX*0.0022*S.mouse;pitch-=e.movementY*0.0022*S.mouse*(S.invert?-1:1)}});
-function readKeys(){for(const k in tk)tk[k]=0;for(const p of ptrs.values()){if(p.t==='k'&&p.k)tk[p.k]=1;if(p.t==='w')tk.j=1}
+let ayPrev=null,ayT=0,ayV=0,rampT=-1,autoS=0;
+// Easy controls: on (or just off) a ramp, hold toward the ramp; in the air, strafe the way you are turning
+function autoStrafe(){const now=performance.now()/1000,dt=Math.min(.1,now-ayT||.016);ayT=now;
+  if(ayPrev!==null){const r=(yaw-ayPrev)/dt;ayV+=(r-ayV)*Math.min(1,dt*14)}ayPrev=yaw;
+  if(pl.onRamp)rampT=now;const R=map.ramps[pl.lastRamp];
+  if(R&&now-rampT<.18){const d={x:pl.p.x-R.o.x,z:pl.p.z-R.o.z},lat=d.x*R.ux.x+d.z*R.ux.z,tx=-Math.sign(lat)*R.ux.x,tz=-Math.sign(lat)*R.ux.z;
+    return Math.sign(tx*Math.cos(yaw)+tz*-Math.sin(yaw))||0}
+  if(ayV>.12)autoS=-1;else if(ayV<-.12)autoS=1;else if(Math.abs(ayV)<.05)autoS=0;return autoS}
+function readKeys(){for(const k in tk)tk[k]=0;for(const p of ptrs.values()){if(p.t==='k'&&p.k)tk[p.k]=1;if(p.t==='w'){tk.j=1;if(S.ctrl==='thumb'&&isTouch)tk[p.side]=1}}
+  if(S.ctrl==='easy'&&isTouch&&state!=='count'){const a=autoStrafe();tk.a=a<0?1:0;tk.d=a>0?1:0}
   for(const el of keyEls){const on=!!(tk[el.dataset.k]||kb[el.dataset.k]);if(el._on!==on){el._on=on;el.classList.toggle('on',on)}}
   return{f:(kb.w||tk.w)-kb.s,s:(kb.d||tk.d)-(kb.a||tk.a),jump:!!(kb.j||(tk.j&&surfed))}}
 
@@ -733,7 +744,7 @@ async function enableGyro(){
   try{if(typeof DeviceMotionEvent.requestPermission==='function'){const res=await DeviceMotionEvent.requestPermission();if(res!=='granted'){gyroMsg('Motion access was refused. Allow it in Safari settings, then reload.');return false}}}
   catch(_){gyroMsg('Motion is blocked on this page. Open the GitHub Pages link to use it.');return false}
   gyroOn=true;gyroMsg('');setTimeout(()=>{if(gyroOn&&!gyroSeen)gyroMsg('No motion data here. Open the GitHub Pages link to turn by moving the phone. Drag still works.')},1500);return true}
-function applyCtrl(){document.body.classList.toggle('split',S.ctrl==='split');if(S.ctrl!=='split'){gyroOn=false;gyroMsg('')}}
+function applyCtrl(){document.body.classList.toggle('split',S.ctrl==='split');document.body.classList.toggle('easy',S.ctrl==='easy'&&isTouch);document.body.classList.toggle('thumb',S.ctrl==='thumb'&&isTouch);if(S.ctrl!=='split'){gyroOn=false;gyroMsg('')}}
 
 /* ---------- audio: wind that rises with speed, chimes, and a relaxed house loop ---------- */
 let ac=null,windG,windF,mus=null;
@@ -841,8 +852,8 @@ function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio()
 const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.'];
 function intro(){openMenu(`<h1>Surf</h1>
   <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
-  ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button></div></div>`:''}
-  <div class="tips"><div><b>Stay on the ramp</b>Hold D when the ramp is on your right, A when it is on your left.${S.ctrl==='split'?'':' Slide your thumb across to switch.'}</div>
+  ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>`:''}
+  <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'+(S.ctrl==='split'?'':' Slide your thumb across to switch.')}</div>
   <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Tilt the phone left or right like a steering wheel to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
   <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div></div>
   <button class="go" id="play">Play</button>${isTouch?'':'<p>Keys: WASD, Space, R restart, T checkpoint, Esc settings</p>'}`);
@@ -854,8 +865,8 @@ function finishCard(t,pb){const b=bests[mi];openMenu(`<h1>${pb?'New best time':'
   <button class="go" id="again">Run again</button> <button class="go" id="other" style="background:rgba(255,255,255,.12);color:var(--ink)">Change map</button>`);
   $('again').onclick=()=>{restart();closeMenu()};$('other').onclick=intro}
 function openSettings(){openMenu(`<h1>Settings</h1>
-  ${isTouch?`<div class="row"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button></div></div>
-  <p style="text-align:left;font-size:14px;margin:0 0 6px">${S.ctrl==='split'?'A bottom left, D bottom right. Tilt the phone like a steering wheel to turn, tip it to look up or down. Touch anywhere else to hop or fine-tune by dragging.':'A and D bottom left. Drag anywhere else to turn and hold to hop.'}</p>
+  ${isTouch?`<div class="row"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>
+  <p style="text-align:left;font-size:14px;margin:0 0 6px">${S.ctrl==='split'?'A bottom left, D bottom right. Tilt the phone like a steering wheel to turn, tip it to look up or down. Touch anywhere else to hop or fine-tune by dragging.':S.ctrl==='easy'?'No A or D. Just drag to steer: the game holds you on the ramp and strafes for you in the direction you turn. The bar above the timer goes green while you are gaining speed.':S.ctrl==='thumb'?'One finger does it all: hold the left half of the screen to lean left (A) or the right half to lean right (D), and drag that same finger to steer.':'A and D bottom left. Drag anywhere else to turn and hold to hop.'}</p>
   ${S.ctrl==='split'?`<div class="row"><span>Motion speed</span><input type="range" id="gsens" min="0.5" max="3" step="0.05" value="${S.gsens}"><b id="gsensv">${Math.round(S.gsens*100)}%</b></div>`:''}`:''}
   ${isTouch&&S.ctrl==='split'?`<div class="row"><span>Reverse motion left and right</span><div class="seg"><button data-g="0" class="${!S.gflip?'sel':''}">Off</button><button data-g="1" class="${S.gflip?'sel':''}">On</button></div></div>`:''}
   <div class="row"><span>${S.ctrl==='split'&&isTouch?'Drag speed':'Look speed'}</span><input type="range" id="sens" min="0.3" max="2" step="0.05" value="${S.sens}"><b id="sensv">${Math.round(S.sens*100)}%</b></div>
@@ -906,6 +917,8 @@ function frame(now){requestAnimationFrame(frame);
   cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);skyMat.uniforms.t.value=now/1000;
   const hs=Math.hypot(pl.v.x,pl.v.z);
   if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.45,Math.max(0,sp-200)/2400*.45),ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
+  if(S.ctrl==='easy'&&isTouch){const g=(hs-(frame.hs||hs))/Math.max(dt,.001);frame.hs=hs;frame.g=(frame.g||0)+(g-(frame.g||0))*Math.min(1,dt*6);
+    const f=Math.max(-1,Math.min(1,frame.g/500)),el=$('sync').firstChild;el.style.left=f<0?(50+f*50)+'%':'50%';el.style.right=f<0?'50%':(50-f*50)+'%';el.style.background=f<0?'#ff6b5a':'#53e08a'}
   hudT+=dt;if(hudT>0.05){hudT=0;$('spd').textContent=Math.round(hs);$('time').textContent=fmt(state==='count'?0:runTime)}
   R.clear();R.render(scene,cam);
 }
