@@ -227,6 +227,59 @@ function buildMap2(OX){
   return{name:'Long run',cols,cps,deco,ramps,nst:1,lowest:pt,ox:OX,noCp:true,killY};
 }
 
+/* ---- map 3: jungle run. Narrower branch ramps, a full 180 degree sweep, speed jumps, and a giant gorilla to land in ---- */
+function buildMap3(OX){
+  const cols=[],deco=[],cps=[],ramps=[];
+  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:2600,gy:800},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
+  const RW=JX.rw,RH=JX.rh;
+  const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
+  const ramp=(x,z,ridgeY,len,drop,h,info)=>{
+    const a=Math.atan2(drop,len),L=Math.hypot(len,drop),F=fw(h),Rr=rt(h);
+    const uz={x:F.x*Math.cos(a),y:-Math.sin(a),z:F.z*Math.cos(a)},ux={x:Rr.x,y:0,z:Rr.z},uy=norm(cross(ux,uz));
+    const o={x:x-uy.x*RH,y:ridgeY-uy.y*RH,z:z-uy.z*RH};
+    const c=prism(o,ux,uy,uz,[[-RW,0],[RW,0],[0,RH]],L,Object.assign({kind:'ramp',H:RH,ri:ramps.length,lowY:Math.min(ridgeY,ridgeY-drop)-RH},info));
+    cols.push(c);ramps.push(c);return c};
+  const box=(cx,top,cz,sx,sy,sz,h,info)=>{const F=fw(h),Rr=rt(h);
+    const c=prism({x:cx-F.x*sz,y:top-sy/2,z:cz-F.z*sz},{x:Rr.x,y:0,z:Rr.z},{x:0,y:1,z:0},{x:F.x,y:0,z:F.z},[[-sx,-sy/2],[sx,-sy/2],[sx,sy/2],[-sx,sy/2]],sz*2,Object.assign({kind:'box'},info));
+    cols.push(c);return c};
+  const top0=16000;
+  box(OX,top0,0,420,200,420,0,{tex:'wood'});
+  cps.push({name:'Start',min:{x:OX-420,y:top0,z:-420},max:{x:OX+420,y:top0+400,z:420},spawn:{x:OX,y:top0+P.r+1,z:-300},yaw:0,stage:0});
+  deco.push({gate:true,x:OX,y:top0,z:-420,label:'JUNGLE',stage:-1,yaw:0,span:900});
+  const D=Math.PI/180;
+  // T = normal transfer, ramps alternate sides; J = jump that needs speed carried from earlier ramps
+  const G=(n)=>JX.gap,TT=(turn,side,o)=>Object.assign({turn,gap:JX.gap,side:side*JX.side,dy:JX.dy,len:JX.len,drop:JX.drop},o||{});
+  const seq=[
+    TT(10,-1),TT(-10,1),TT(8,-1),
+    ...Array.from({length:JX.sw},(_,i)=>TT(180/JX.sw,i%2?-1:1)),     // 180 degree sweep to the left
+    TT(0,1,{gap:JX.j1g,side:1150,dy:JX.j1d,jump:1}),
+    TT(-22,-1),TT(-22,1),TT(0,-1,{drop:JX.up}),                           // a shallow ramp that bleeds speed
+    TT(0,1,{gap:JX.j2g,side:-1150,dy:JX.j2d,jump:2}),
+    TT(18,-1),TT(-18,1),TT(15,-1),TT(-12,1),
+  ];
+  let h=0;const len0=4800,drop0=1000;
+  let sx=OX+330,sy=top0-170,sz=-540;
+  ramp(sx,sz,sy,len0,drop0,h,{stage:0});
+  let E={x:sx+fw(h).x*len0,y:sy-drop0,z:sz+fw(h).z*len0};
+  seq.forEach((q,i)=>{const F=fw(h),Rr=rt(h);
+    const bx=E.x+F.x*q.gap+Rr.x*q.side,bz=E.z+F.z*q.gap+Rr.z*q.side,by=E.y-q.dy;
+    h+=q.turn*D;
+    ramp(bx,bz,by,q.len,q.drop,h,{stage:Math.min(2,Math.floor((i+1)/6)),jump:q.jump||0});
+    E={x:bx+fw(h).x*q.len,y:by-q.drop,z:bz+fw(h).z*q.len}});
+  // the gorilla: a head-sized block with a mouth-shaped hole. Land inside the mouth to finish.
+  const F=fw(h),Rr=rt(h),MW=1200,MH=800,mY=E.y-JX.gy,M={x:E.x+F.x*JX.gd,z:E.z+F.z*JX.gd};
+  const at=(f,r)=>({x:M.x+F.x*f+Rr.x*r,z:M.z+F.z*f+Rr.z*r});
+  let q=at(700,0);box(q.x,mY-MH,q.z,2600,3600,1900,h,{tex:'gorilla',part:'jaw'});              // lower jaw, tongue and chest
+  q=at(1000,0);box(q.x,mY+MH+3600,q.z,2700,3600,2200,h,{tex:'gorilla',part:'head'});           // upper head
+  for(const sd of[-1,1]){q=at(1400,sd*(MW+700));box(q.x,mY+MH,q.z,700,2*MH,1800,h,{tex:'gorilla',part:'cheek'})}
+  q=at(2600,0);box(q.x,mY+MH,q.z,MW+20,2*MH,300,h,{tex:'gorilla',part:'throat'});
+  const goal={x:M.x+F.x*900,y:mY,z:M.z+F.z*900};
+  cps.push({name:'Finish',finish:true,stage:1,yaw:h,spawn:{x:goal.x,y:mY-MH+P.r+1,z:goal.z},
+    obb:{c:{x:M.x+F.x*1150,y:mY-150,z:M.z+F.z*1150},F,R:Rr,hx:MW-20,hy:MH-120,hz:1150},min:{x:-1e9,y:-1e9,z:-1e9},max:{x:-1e9,y:-1e9,z:-1e9}});
+  const killY=(cp,pl)=>{const i=pl.lastRamp+1;return i<ramps.length?ramps[i].lowY-1500:mY-MH-1800};
+  return{name:'Jungle',theme:'jungle',cols,cps,deco,ramps,nst:1,lowest:mY-3700,ox:OX,noCp:true,killY,goal,gorilla:{M,mY,h,F,R:Rr,MW,MH}};
+}
+
 function newPlayer(sp,yaw){return{p:{x:sp.x,y:sp.y,z:sp.z},v:{x:0,y:0,z:0},yaw:yaw||0,ground:false,gn:{x:0,y:1,z:0},onRamp:false,lastRamp:-1}}
 
 const Q={sd:0,nx:0,ny:0,nz:0};
@@ -274,14 +327,14 @@ function tick(pl,inp,cols){
   if(pl.ground)v.y=0;
   return{jumped,landed:!was&&pl.ground};
 }
-return{P,buildMap,buildMap2,newPlayer,tick,query,prism};
+return{P,buildMap,buildMap2,buildMap3,newPlayer,tick,query,prism};
 })();
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-const {P,buildMap,buildMap2,newPlayer,tick}=SURF;
+const {P,buildMap,buildMap2,buildMap3,newPlayer,tick}=SURF;
 const $=id=>document.getElementById(id);
 const isTouch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 if(isTouch)document.body.classList.add('touch');
@@ -290,7 +343,9 @@ if(isTouch)document.body.classList.add('touch');
 const store={get(k,d){try{const v=localStorage.getItem('surfproto.'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem('surfproto.'+k,JSON.stringify(v))}catch(_){}}};
 const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1,gflip:false},store.get('settings',{}));
 const saveS=()=>store.set('settings',S);
-const BEST_KEYS=['best','best_long'];
+// v2: the old 130% look speed became the new 100%; keep each player's current feel
+if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
+const BEST_KEYS=['best','best_long','best_jungle'];
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 
 /* ---------- renderer & world ---------- */
@@ -306,30 +361,28 @@ const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 const HOR='#c9d6e2';
 scene.fog=new THREE.Fog(lin(HOR),9000,46000);
 
-const MAPS=[buildMap(),buildMap2(150000)];
+const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000)];
 let mi=Math.min(MAPS.length-1,Math.max(0,S.map|0)),map=MAPS[mi];
 const sunDir=new THREE.Vector3(-0.45,0.55,-0.7).normalize();
 
 // sky dome with soft drifting clouds (display-space colours)
 const skyMat=new THREE.ShaderMaterial({depthWrite:false,depthTest:false,side:THREE.BackSide,fog:false,
-  uniforms:{sun:{value:sunDir},t:{value:0}},
+  uniforms:{sun:{value:sunDir},t:{value:0},zen:{value:new THREE.Vector3(.20,.42,.74)},hor:{value:new THREE.Vector3(.79,.84,.89)},low:{value:new THREE.Vector3(.60,.67,.76)},cla:{value:.75}},
   vertexShader:'varying vec3 vd;void main(){vd=normalize(position);vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',
-  fragmentShader:`precision highp float;varying vec3 vd;uniform vec3 sun;uniform float t;
+  fragmentShader:`precision highp float;varying vec3 vd;uniform vec3 sun,zen,hor,low;uniform float t,cla;
   float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
   float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*ns(p);p*=2.03;a*=.5;}return v;}
   void main(){vec3 d=normalize(vd);float h=d.y;
-    vec3 zen=vec3(.20,.42,.74),hor=vec3(.79,.84,.89),low=vec3(.60,.67,.76);
     vec3 c=h>0.?mix(hor,zen,pow(clamp(h,0.,1.),.5)):mix(hor,low,pow(clamp(-h,0.,1.),.35));
     if(h>0.01){vec2 uv=d.xz/(h+.12)*1.6+vec2(t*.004,t*.002);float cl=smoothstep(.52,.85,fbm(uv));
-      float fade=smoothstep(.01,.18,h)*(1.-smoothstep(.55,.95,h)*.6);c=mix(c,vec3(.97,.98,1.),cl*.75*fade);}
+      float fade=smoothstep(.01,.18,h)*(1.-smoothstep(.55,.95,h)*.6);c=mix(c,vec3(.97,.98,1.),cl*cla*fade);}
     float s=max(dot(d,sun),0.);
     c+=vec3(1.,.88,.66)*(pow(s,900.)*3.+pow(s,60.)*.18+pow(s,6.)*.10);
     gl_FragColor=vec4(c,1.);}`});
 const sky=new THREE.Mesh(new THREE.SphereGeometry(1000,48,24),skyMat);sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
 
-const sunL=new THREE.DirectionalLight(0xfff1dc,1.35);sunL.position.copy(sunDir).multiplyScalar(10000);scene.add(sunL);
-scene.add(new THREE.HemisphereLight(0xcfe0ff,0x5a626e,0.75));
+const sunL=new THREE.DirectionalLight(0xfff1dc,1.35);const hemiL=new THREE.HemisphereLight(0xcfe0ff,0x5a626e,0.75);scene.add(hemiL);sunL.position.copy(sunDir).multiplyScalar(10000);scene.add(sunL);
 
 /* ---- procedural textures ---- */
 function cv(w,h,fn,linear){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
@@ -383,10 +436,11 @@ function prismGeo(c,ramp){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));return g}
 const ridgeMat=new THREE.MeshBasicMaterial({color:0xffffff});
+for(const M of MAPS)if(M.theme==='jungle')M.jungle=buildJungle(M);
 for(const M of MAPS)for(const c of M.cols){
-  const ramp=c.kind==='ramp';
-  scene.add(new THREE.Mesh(prismGeo(c,ramp),ramp?rampMats[c.stage]:c.tex==='finish'?finMat:platMat));
-  if(ramp){ // thin bright ridge line
+  const ramp=c.kind==='ramp';if(c.tex==='gorilla')continue;
+  scene.add(new THREE.Mesh(prismGeo(c,ramp),ramp?(M.rampMat||rampMats[c.stage]):c.tex==='finish'?finMat:(M.platMat||platMat)));
+  if(ramp&&!M.rampMat){ // thin bright ridge line
     const L=new THREE.Mesh(new THREE.BoxGeometry(10,10,c.L),ridgeMat);
     const top=new THREE.Vector3(c.o.x+c.uy.x*c.H,c.o.y+c.uy.y*c.H,c.o.z+c.uy.z*c.H).addScaledVector(new THREE.Vector3(c.uz.x,c.uz.y,c.uz.z),c.L/2);
     L.position.copy(top);L.lookAt(top.clone().add(new THREE.Vector3(c.uz.x,c.uz.y,c.uz.z)));scene.add(L)}
@@ -419,7 +473,7 @@ document.fonts?document.fonts.ready.then(allGates):allGates();
    const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;
    for(const ox of[-w,0,w])for(const oy of[-h,0,h]){g.save();g.translate(ox,oy);g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore()}}});
  cl.repeat.set(22,22);
- for(const M of MAPS){
+ for(const M of MAPS){if(M.theme==='jungle')continue;
    for(let i=0;i<30;i++){const g=new THREE.SphereGeometry(1,22,16);const p=g.attributes.position;const ph=rnd()*9;const col=[];
      for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
        const f=.8+.2*Math.sin(x*3.1+ph)*Math.cos(z*2.7+ph)+.08*Math.sin(y*5+ph)+.05*Math.sin(x*9+z*7+ph);
@@ -431,6 +485,143 @@ document.fonts?document.fonts.ready.then(allGates):allGates();
    const zs=M.ramps.map(r=>r.bc.z),xs=M.ramps.map(r=>r.bc.x);
    const sea=new THREE.Mesh(new THREE.PlaneGeometry(200000,200000),new THREE.MeshBasicMaterial({map:cl}));sea.rotation.x=-Math.PI/2;
    sea.position.set((Math.min(...xs)+Math.max(...xs))/2,M.lowest-4500,(Math.min(...zs)+Math.max(...zs))/2);scene.add(sea)}}
+
+
+/* ---------- jungle map: giant trees, canopy, vines, mist, light shafts, and the gorilla ---------- */
+function buildJungle(M){
+  let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const G=new THREE.Group();scene.add(G);
+  // textures
+  const barkV=cv(512,1024,(g,w,h)=>{g.fillStyle='#4e3a2b';g.fillRect(0,0,w,h);
+    for(let i=0;i<260;i++){const x=rnd()*w,lw=2+rnd()*9;g.fillStyle=`rgba(${rnd()<.5?20:120},${rnd()<.5?14:92},${rnd()<.5?8:64},${.25+rnd()*.35})`;g.fillRect(x,0,lw,h)}
+    for(let i=0;i<70;i++){g.fillStyle=`rgba(70,96,40,${.25+rnd()*.35})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,10+rnd()*40,20+rnd()*90,0,0,7);g.fill()}
+    noise(g,w,h,26)});
+  const barkVB=cv(512,1024,(g,w,h)=>{g.fillStyle='#888';g.fillRect(0,0,w,h);for(let i=0;i<300;i++){g.fillStyle=rnd()<.5?'#333':'#bbb';g.fillRect(rnd()*w,0,2+rnd()*6,h)}noise(g,w,h,30)},true);
+  // branch ramps: grain runs along the branch (canvas x), moss on the top ridge (canvas top)
+  const barkR=cv(1024,512,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#5d7a35');gr.addColorStop(.05,'#55703a');gr.addColorStop(.09,'#6b5038');gr.addColorStop(.6,'#5a4230');gr.addColorStop(1,'#33251b');
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    for(let i=0;i<340;i++){const y=rnd()*h,lw=1+rnd()*5;const L=rnd()<.5;g.fillStyle=L?`rgba(150,112,78,${.15+rnd()*.3})`:`rgba(28,18,10,${.2+rnd()*.35})`;g.fillRect(0,y,w,lw)}
+    for(let i=0;i<60;i++){g.fillStyle=`rgba(86,116,48,${.3+rnd()*.4})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h*.35,30+rnd()*80,6+rnd()*18,0,0,7);g.fill()}
+    for(let i=0;i<14;i++){const x=rnd()*w,y=h*.3+rnd()*h*.6;g.strokeStyle='rgba(30,20,12,.6)';g.lineWidth=3;g.beginPath();g.ellipse(x,y,22,12,0,0,7);g.stroke()}
+    noise(g,w,h,20)});
+  const barkRB=cv(1024,512,(g,w,h)=>{g.fillStyle='#888';g.fillRect(0,0,w,h);for(let i=0;i<360;i++){g.fillStyle=rnd()<.5?'#333':'#bbb';g.fillRect(0,rnd()*h,w,1+rnd()*4)}noise(g,w,h,30)},true);
+  const leafT=cv(512,512,(g,w,h)=>{g.clearRect(0,0,w,h);
+    for(let i=0;i<70;i++){const x=40+rnd()*(w-80),y=40+rnd()*(h-80),L=50+rnd()*80,a=rnd()*6.3,c=rnd();
+      g.save();g.translate(x,y);g.rotate(a);g.fillStyle=`rgb(${30+c*50|0},${70+c*80|0},${20+c*30|0})`;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(L*.5,-L*.32,L,0);g.quadraticCurveTo(L*.5,L*.32,0,0);g.fill();
+      g.strokeStyle='rgba(200,230,150,.35)';g.lineWidth=2;g.beginPath();g.moveTo(0,0);g.lineTo(L*.95,0);g.stroke();g.restore()}});
+  const shaftT=cv(64,512,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,240,190,0)');gr.addColorStop(.25,'rgba(255,240,190,.55)');gr.addColorStop(1,'rgba(255,240,190,0)');
+    g.fillStyle=gr;g.fillRect(0,0,w,h);const g2=g.createLinearGradient(0,0,w,0);g2.addColorStop(0,'rgba(0,0,0,1)');g2.addColorStop(.5,'rgba(0,0,0,0)');g2.addColorStop(1,'rgba(0,0,0,1)');
+    g.globalCompositeOperation='destination-out';g.fillStyle=g2;g.fillRect(0,0,w,h)});
+  const mistT=cv(512,512,(g,w,h)=>{g.clearRect(0,0,w,h);for(let i=0;i<70;i++){const x=rnd()*w,y=rnd()*h,r=40+rnd()*110;const gr=g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba(220,235,215,.35)');gr.addColorStop(1,'rgba(220,235,215,0)');g.fillStyle=gr;for(const ox of[-w,0,w])for(const oy of[-h,0,h]){g.beginPath();g.arc(x+ox,y+oy,r,0,7);g.fill()}}});
+  const floorT=cv(512,512,(g,w,h)=>{g.fillStyle='#2b3a1d';g.fillRect(0,0,w,h);for(let i=0;i<500;i++){g.fillStyle=`rgba(${rnd()*60|0},${60+rnd()*70|0},${rnd()*30|0},.5)`;g.beginPath();g.arc(rnd()*w,rnd()*h,3+rnd()*16,0,7);g.fill()}noise(g,w,h,20)});
+  floorT.repeat.set(60,60);
+  M.rampMat=new THREE.MeshStandardMaterial({map:barkR,bumpMap:barkRB,bumpScale:2,roughness:.9,metalness:0});
+  M.platMat=new THREE.MeshStandardMaterial({map:cv(512,512,(g,w,h)=>{g.fillStyle='#6a4c33';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=64){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,y,w,4);for(let i=0;i<30;i++){g.fillStyle=`rgba(${rnd()<.5?30:150},${rnd()<.5?20:110},10,.25)`;g.fillRect(0,y+4+rnd()*58,w,1+rnd()*2)}}noise(g,w,h,18)}),roughness:.85});
+  // route points, so nothing decorative crosses the line you surf
+  const route=[];for(const r of M.ramps)for(let t=0;t<=1;t+=.04)route.push({x:r.o.x+r.uy.x*r.H+r.uz.x*r.L*t,y:r.o.y+r.uy.y*r.H+r.uz.y*r.L*t,z:r.o.z+r.uy.z*r.H+r.uz.z*r.L*t});
+  const g0=M.gorilla;route.push({x:g0.M.x,y:g0.mY,z:g0.M.z});route.push({x:M.cps[0].spawn.x,y:M.cps[0].spawn.y,z:M.cps[0].spawn.z});
+  const clear=(x,z,r)=>route.every(p=>(p.x-x)**2+(p.z-z)**2>(r)**2)&&(g0.M.x-x)**2+(g0.M.z-z)**2>(r+8000)**2;
+  const xs=route.map(p=>p.x),zs=route.map(p=>p.z);const bx0=Math.min(...xs)-9000,bx1=Math.max(...xs)+9000,bz0=Math.min(...zs)-9000,bz1=Math.max(...zs)+9000;
+  const floorY=M.lowest-2600,topY=M.cps[0].spawn.y+9000;
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0+60000,bz1-bz0+60000),new THREE.MeshLambertMaterial({map:floorT}));floor.rotation.x=-Math.PI/2;floor.position.set((bx0+bx1)/2,floorY,(bz0+bz1)/2);G.add(floor);
+  const trunkMat=new THREE.MeshStandardMaterial({map:barkV,bumpMap:barkVB,bumpScale:3,roughness:.95});
+  const leafMat=new THREE.MeshLambertMaterial({map:leafT,alphaTest:.45,side:THREE.DoubleSide});
+  const leaves=[];const vineMat=new THREE.MeshLambertMaterial({color:lin('#3d4a24')});
+  const trees=[];
+  for(let tries=0;trees.length<140&&tries<6000;tries++){
+    const x=bx0+rnd()*(bx1-bx0),z=bz0+rnd()*(bz1-bz0),r=260+rnd()*520;
+    if(!clear(x,z,r+1500))continue;if(trees.some(t=>(t.x-x)**2+(t.z-z)**2<(t.r+r+900)**2))continue;
+    const H=topY-floorY+rnd()*3000;trees.push({x,z,r,H});
+    const tg=new THREE.CylinderGeometry(r*.62,r,H,24,8,true);{const p=tg.attributes.position;for(let j=0;j<p.count;j++){const a=Math.atan2(p.getZ(j),p.getX(j)),yy=p.getY(j);
+      const k=1+.07*Math.sin(a*5+yy*.002)+.05*Math.sin(a*11);p.setX(j,p.getX(j)*k);p.setZ(j,p.getZ(j)*k)}tg.computeVertexNormals()}
+    barkV.repeat.set(3,H/2200);
+    const tm=new THREE.Mesh(tg,trunkMat);tm.position.set(x,floorY+H/2,z);G.add(tm);
+    // root flare at the floor
+    const fl=new THREE.Mesh(new THREE.CylinderGeometry(r,r*2.6,1600,24,1,true),trunkMat);fl.position.set(x,floorY+800,z);G.add(fl);
+    // canopy crown
+    const cy=floorY+H;for(let k=0;k<38;k++){const a=rnd()*6.3,d=rnd()*2600,yy=cy-600+rnd()*1400;leaves.push([x+Math.cos(a)*d,yy,z+Math.sin(a)*d,1400+rnd()*1500])}
+    // a few side branches with leaf clumps, kept away from the route
+    for(let b=0;b<3;b++){const a=rnd()*6.3,yy=floorY+H*(.45+rnd()*.45),Lb=1600+rnd()*2200;const ex=x+Math.cos(a)*(r+Lb),ez=z+Math.sin(a)*(r+Lb);
+      if(!clear(ex,ez,1500))continue;
+      const bg=new THREE.CylinderGeometry(r*.12,r*.25,Lb,10,1,true);const bm=new THREE.Mesh(bg,trunkMat);
+      bm.position.set(x+Math.cos(a)*(r+Lb/2),yy+Lb*.15,z+Math.sin(a)*(r+Lb/2));bm.lookAt(ex,yy+Lb*.3,ez);bm.rotateX(Math.PI/2);G.add(bm);
+      for(let k=0;k<14;k++)leaves.push([ex+(rnd()-.5)*1500,yy+Lb*.3+(rnd()-.3)*900,ez+(rnd()-.5)*1500,900+rnd()*900]);
+      // hanging vine from the branch tip
+      if(rnd()<.8){const vl=2500+rnd()*7000;const pts=[];for(let s=0;s<=10;s++)pts.push(new THREE.Vector3(ex+Math.sin(s*.7)*60,yy+Lb*.3-vl*s/10,ez+Math.cos(s*.5)*60));
+        G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,22+rnd()*18,5,false),vineMat))}}
+  }
+  // vines strung between nearby trees, sagging, never across the route
+  for(let i=0;i<trees.length;i++)for(let j=i+1;j<trees.length;j++){const a=trees[i],b=trees[j];const d=Math.hypot(a.x-b.x,a.z-b.z);if(d>9000||rnd()>.35)continue;
+    const y0=floorY+Math.min(a.H,b.H)*(.5+rnd()*.4),sag=d*.25;const pts=[];let okv=true;
+    for(let s=0;s<=12;s++){const t=s/12,px=a.x+(b.x-a.x)*t,pz=a.z+(b.z-a.z)*t,py=y0-sag*4*t*(1-t);if(!clear(px,pz,900))okv=false;pts.push(new THREE.Vector3(px,py,pz))}
+    if(okv)G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,30,5,false),vineMat))}
+  // leaf clumps: one instanced mesh of crossed leaf cards
+  {const card=new THREE.PlaneGeometry(1,1);const im=new THREE.InstancedMesh(card,leafMat,leaves.length*2);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sc=new THREE.Vector3(),ps=new THREE.Vector3();const col=new THREE.Color();
+   let n=0;for(const [x,y,z,s] of leaves)for(let k=0;k<2;k++){e.set((rnd()-.5)*1.2,rnd()*6.3,(rnd()-.5)*1.2);q.setFromEuler(e);sc.set(s,s*(.7+rnd()*.5),s);ps.set(x,y,z);m4.compose(ps,q,sc);im.setMatrixAt(n,m4);
+     col.setHSL(.24+rnd()*.08,.45+rnd()*.25,.32+rnd()*.18);im.setColorAt(n,col);n++}
+   im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;G.add(im)}
+  // sun shafts through the canopy and drifting mist layers
+  const shaftMat=new THREE.MeshBasicMaterial({map:shaftT,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.5,side:THREE.DoubleSide,fog:false});
+  for(let i=0;i<34;i++){const x=bx0+rnd()*(bx1-bx0),z=bz0+rnd()*(bz1-bz0);const w=900+rnd()*1600,hh=18000+rnd()*8000;
+    for(let k=0;k<2;k++){const sm=new THREE.Mesh(new THREE.PlaneGeometry(w,hh),shaftMat);sm.position.set(x,topY-hh*.45,z);sm.rotation.set(0,k*Math.PI/2+rnd(),0);sm.rotateZ(.35);G.add(sm)}}
+  mistT.repeat.set(8,8);
+  for(let i=0;i<5;i++){const mm=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0+40000,bz1-bz0+40000),new THREE.MeshBasicMaterial({map:mistT,transparent:true,depthWrite:false,opacity:.55,color:lin('#cfe0c8')}));
+    mm.rotation.x=-Math.PI/2;mm.position.set((bx0+bx1)/2,Math.min(floorY+1500+i*2600,M.gorilla.mY-M.gorilla.MH-1600-i*900),(bz0+bz1)/2);G.add(mm)}
+  buildGorilla(M,G,rnd);
+  return G;
+}
+
+function buildGorilla(M,G,rnd){
+  const g=M.gorilla,MW=g.MW,MH=g.MH;
+  const grp=new THREE.Group();grp.position.set(g.M.x,g.mY,g.M.z);grp.rotation.y=g.h;G.add(grp); // local +z faces you as you fly in
+  const furT=cv(512,512,(c,w,h)=>{c.fillStyle='#2b2724';c.fillRect(0,0,w,h);for(let i=0;i<5000;i++){const x=rnd()*w,y=rnd()*h,l=6+rnd()*18,a=1.3+rnd()*.5;
+    c.strokeStyle=`rgba(${rnd()<.5?10:90},${rnd()<.5?9:84},${rnd()<.5?8:80},${.35+rnd()*.4})`;c.lineWidth=1+rnd()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke()}});
+  furT.repeat.set(4,4);
+  const furB=cv(512,512,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let i=0;i<5000;i++){const x=rnd()*w,y=rnd()*h,l=6+rnd()*18;c.strokeStyle=rnd()<.5?'#222':'#ddd';c.lineWidth=1+rnd()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+l*.2,y+l);c.stroke()}},true);
+  furB.repeat.set(4,4);
+  const fur=new THREE.MeshStandardMaterial({map:furT,bumpMap:furB,bumpScale:6,roughness:.95,color:lin('#c9c1b8')});
+  const silver=new THREE.MeshStandardMaterial({map:furT,bumpMap:furB,bumpScale:6,roughness:.95,color:lin('#d8d6d2')});
+  const skin=new THREE.MeshStandardMaterial({color:lin('#2c2a2c'),roughness:.6,metalness:.05});const skinF=new THREE.MeshStandardMaterial({color:lin('#3b3738'),roughness:.5,metalness:.05});
+  const lipM=new THREE.MeshStandardMaterial({color:lin('#2a2628'),roughness:.75});
+  const inside=new THREE.MeshStandardMaterial({color:lin('#6e1f2a'),roughness:.6,side:THREE.BackSide});
+  const tongueM=new THREE.MeshStandardMaterial({color:lin('#b04a5a'),roughness:.45});
+  const toothM=new THREE.MeshStandardMaterial({color:lin('#e9e2cc'),roughness:.35});
+  const eyeM=new THREE.MeshStandardMaterial({color:lin('#b8862a'),roughness:.2,emissive:lin('#3a2504')});
+  const pupilM=new THREE.MeshStandardMaterial({color:0x050505,roughness:.1});
+  const blob=(mat,x,y,z,rx,ry,rz,bump)=>{const geo=new THREE.SphereGeometry(1,48,32);if(bump){const p=geo.attributes.position;for(let j=0;j<p.count;j++){const k=1+bump*(Math.sin(p.getX(j)*17)*Math.sin(p.getY(j)*13)*Math.sin(p.getZ(j)*15));p.setXYZ(j,p.getX(j)*k,p.getY(j)*k,p.getZ(j)*k)}geo.computeVertexNormals()}
+    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(rx,ry,rz);grp.add(m);return m};
+  // head and crest
+  blob(fur,0,2700,-1500,2900,2600,2500,.03);
+  blob(fur,0,4700,-2300,1100,1500,2200,.03);
+  // face: bare dark skin plate, heavy brow, deep-set amber eyes, broad nose
+  blob(skinF,0,2350,350,2250,1450,1050,.01);
+  blob(skin,0,3050,950,2350,430,620,.02);
+  for(const sd of[-1,1]){blob(eyeM,sd*860,2500,1180,240,200,150);blob(pupilM,sd*860,2500,1300,100,100,50)}
+  blob(skinF,0,1750,1250,720,520,520,.01);
+  for(const sd of[-1,1])blob(pupilM,sd*270,1600,1700,170,100,90);
+  // thick lips and cheeks framing the open mouth (kept outside the opening you fly through)
+  blob(skin,0,MH+380,700,MW*1.2,420,760,.01);
+  blob(skin,0,-MH-420,650,MW*1.15,480,820,.01);
+  for(const sd of[-1,1])blob(skin,sd*(MW+430),0,620,480,MH*1.2,760,.01);
+  // inside of the mouth and the tongue you land on
+  blob(inside,0,0,-1300,MW+450,MH+380,1700);
+  blob(tongueM,0,-MH-40,-1000,MW*.78,110,1100);
+  // teeth: big canines at the corners, a row in between
+  const tooth=(x,y,len,r,down)=>{const c=new THREE.Mesh(new THREE.ConeGeometry(r,len,20),toothM);c.position.set(x,y+(down?-len/2:len/2),260);if(down)c.rotation.z=Math.PI;grp.add(c)};
+  for(const sd of[-1,1]){tooth(sd*MW*.72,MH*.98,620,130,true);tooth(sd*MW*.72,-MH*.98,520,120,false)}
+  for(let i=-3;i<=3;i++){const x=i*MW*.18;tooth(x,MH,200,90,true);tooth(x,-MH,170,85,false)}
+  // lower jaw, chin, neck and a massive body sinking into the mist
+  blob(skin,0,-1250,-150,2100,820,1250);
+  blob(fur,0,-1900,-1300,2800,1500,2400,.03);
+  blob(fur,0,-7200,-3800,6400,6000,5000,.025);
+  blob(silver,0,-6200,-7600,4800,4200,2600,.03);
+  // shoulders and arms raised beside the head
+  for(const sd of[-1,1]){blob(fur,sd*4700,-1800,-2700,3000,2900,2700,.03);
+    const ua=blob(fur,sd*6900,1100,-2000,1550,3300,1500,.03);ua.rotation.z=-sd*.55;
+    const fa=blob(fur,sd*7900,5000,-1100,1350,2700,1300,.03);fa.rotation.z=sd*.12;fa.rotation.x=.2;
+    blob(skin,sd*7800,7500,-500,1450,1200,1150,.02)}
+}
 
 /* ---------- input ---------- */
 const kb={w:0,a:0,s:0,d:0,j:0};const tk={w:0,a:0,s:0,d:0,j:0};
@@ -477,7 +668,7 @@ const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='M
 function onMotion(e){const r=e.rotationRate;if(!r||r.beta==null)return;if(!gyroSeen&&gyroOn)gyroMsg('');gyroSeen=true;
   const now=performance.now(),dt=gyT?Math.min(.05,(now-gyT)/1000):0;gyT=now;if(!gyroOn||menuOpen||!dt)return;
   const rx=IOS?r.alpha:r.beta,ry=IOS?r.beta:r.gamma,rz=IOS?r.gamma:r.alpha; // deg/s around the phone's x (short edge), y (long edge), z (out of screen)
-  const ang=orientAngle(),k=Math.PI/180*dt*S.gsens,side=S.gflip?-1:1;
+  const ang=orientAngle(),k=Math.PI/180*dt*S.gsens*1.3,side=S.gflip?-1:1;
   if(ang===90||ang===-90||ang===270){const sg=ang===90?1:-1;
     // tilt like a steering wheel (z) to look left/right; tip the top edge away (y) to look up, toward you to look down
     gyX+=rz*k*side;gyY+=sg*ry*k}
@@ -497,7 +688,7 @@ function startAudio(){if(ac){if(ac.state==='suspended')ac.resume();startMusic();
   try{ac=new(window.AudioContext||window.webkitAudioContext)();const n=ac.sampleRate*2,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);let l=0;
     for(let i=0;i<n;i++){l=(l+0.02*(Math.random()*2-1))/1.02;d[i]=l*3.2}
     const src=ac.createBufferSource();src.buffer=b;src.loop=true;windF=ac.createBiquadFilter();windF.type='bandpass';windF.Q.value=0.6;windF.frequency.value=300;
-    windG=ac.createGain();windG.gain.value=0;src.connect(windF);windF.connect(windG);windG.connect(ac.destination);src.start();startMusic()}catch(_){ac=null}}
+    windG=ac.createGain();windG.gain.value=0;src.connect(windF);windF.connect(windG);windG.connect(ac.destination);src.start();startMusic();jungleAmb(ambOn)}catch(_){ac=null}}
 function chime(f,dur,vol){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(vol||.18,ac.currentTime);
   g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+(dur||.5));o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(dur||.5))}
 // Original generated loop: 118 BPM, soft kick, off-beat hats, warm chords, round bass.
@@ -540,6 +731,16 @@ function startMusic(){if(!ac||mus)return;
       step++;next+=ST}};
   mus={out,iv:setInterval(sched,25)};sched();
 }
+let amb=null,ambOn=false;
+function jungleAmb(on){ambOn=on;if(!ac)return;
+  if(!amb){const A=ac,n=A.createBuffer(1,A.sampleRate*2,A.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const src=A.createBufferSource();src.buffer=n;src.loop=true;const bp=A.createBiquadFilter();bp.type='bandpass';bp.frequency.value=4600;bp.Q.value=9;
+    const trem=A.createGain();trem.gain.value=.5;const lfo=A.createOscillator();lfo.frequency.value=13;const lg=A.createGain();lg.gain.value=.5;lfo.connect(lg);lg.connect(trem.gain);
+    const g=A.createGain();g.gain.value=0;src.connect(bp);bp.connect(trem);trem.connect(g);g.connect(A.destination);src.start();lfo.start();
+    amb={g,iv:setInterval(()=>{if(!ambOn||menuOpen||Math.random()<.45)return;const t=A.currentTime+Math.random()*.3,f=1800+Math.random()*1800,n=2+Math.floor(Math.random()*4);
+      for(let k=0;k<n;k++){const o=A.createOscillator(),og=A.createGain();o.type='sine';const t0=t+k*.13;o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(f*1.5,t0+.07);
+        og.gain.setValueAtTime(.0001,t0);og.gain.exponentialRampToValueAtTime(.05,t0+.01);og.gain.exponentialRampToValueAtTime(.0001,t0+.1);o.connect(og);og.connect(A.destination);o.start(t0);o.stop(t0+.12)}},900)}}
+  amb.g.gain.setTargetAtTime(on?.05:0,ac.currentTime,.3)}
 function setMusic(v){S.music=v;saveS();if(mus)mus.out.gain.setTargetAtTime(v*.55,ac.currentTime,.05)}
 document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend();else if(!menuOpen||mus)ac.resume()});
 
@@ -550,8 +751,13 @@ const fmt=t=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toF
 function spawnAt(i){surfed=false;const c=map.cps[i];pl=newPlayer(c.spawn,c.yaw);yaw=c.yaw;pitch=-0.05;prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z}
 function restart(){cp=0;state='ready';splits=[];runTime=0;spawnAt(0);updStage()}
 function toCheckpoint(){if(map.noCp)restart();else spawnAt(cp)}
-function setMap(i){mi=i;map=MAPS[i];S.map=i;saveS();$('bcp').style.display=map.noCp?'none':'';restart();showBest()}
-function inBox(p,c){return p.x>=c.min.x&&p.x<=c.max.x&&p.y>=c.min.y&&p.y<=c.max.y&&p.z>=c.min.z&&p.z<=c.max.z}
+const THEMES={sky:{zen:[.20,.42,.74],hor:[.79,.84,.89],low:[.60,.67,.76],cla:.75,fog:'#c9d6e2',near:9000,far:46000,sun:0xfff1dc,si:1.35,hs:0xcfe0ff,hg:0x5a626e,hi:.75,exp:.92},
+  jungle:{zen:[.46,.60,.56],hor:[.72,.80,.66],low:[.36,.44,.32],cla:.3,fog:'#8a9e80',near:2200,far:24000,sun:0xffe0a0,si:1.6,hs:0xd8f0c0,hg:0x2a3a1c,hi:.9,exp:.95}};
+function applyTheme(M){const T=THEMES[M.theme||'sky'];const u=skyMat.uniforms;u.zen.value.set(...T.zen);u.hor.value.set(...T.hor);u.low.value.set(...T.low);u.cla.value=T.cla;
+  scene.fog.color.copy(lin(T.fog));scene.fog.near=T.near;scene.fog.far=T.far;sunL.color.set(T.sun);sunL.intensity=T.si;hemiL.color.set(T.hs);hemiL.groundColor.set(T.hg);hemiL.intensity=T.hi;R.toneMappingExposure=T.exp;
+  for(const N of MAPS)if(N.jungle)N.jungle.visible=N===M;jungleAmb(M.theme==='jungle')}
+function setMap(i){mi=i;map=MAPS[i];applyTheme(map);S.map=i;saveS();$('bcp').style.display=map.noCp?'none':'';restart();showBest()}
+function inBox(p,c){if(c.obb){const o=c.obb,dx=p.x-o.c.x,dz=p.z-o.c.z;return Math.abs(dx*o.F.x+dz*o.F.z)<o.hz&&Math.abs(dx*o.R.x+dz*o.R.z)<o.hx&&Math.abs(p.y-o.c.y)<o.hy}return p.x>=c.min.x&&p.x<=c.max.x&&p.y>=c.min.y&&p.y<=c.max.y&&p.z>=c.min.z&&p.z<=c.max.z}
 function flash(html,col){const el=$('split');el.innerHTML=html;el.style.color=col||'';el.style.opacity=1;clearTimeout(flash.t);flash.t=setTimeout(()=>el.style.opacity=0,2200)}
 function updStage(){$('stage').textContent=state==='done'?'Finished':map.noCp?map.name:'Stage '+Math.min(map.nst,map.cps[cp].stage+1)+' of '+map.nst}
 function showBest(){const b=bests[mi];$('bestv').textContent=b?fmt(b.t):'none yet'}
@@ -576,7 +782,7 @@ function logic(){
 let menuOpen=true;
 function openMenu(html){$('card').innerHTML=html;$('menu').classList.remove('hide');menuOpen=true;if(document.pointerLockElement)document.exitPointerLock()}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.'];
 function intro(){openMenu(`<h1>Surf</h1>
   <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
   ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button></div></div>`:''}
@@ -620,7 +826,7 @@ addEventListener('resize',resize);resize();
 
 /* ---------- main loop ---------- */
 let acc=0,last=performance.now(),hudT=0,ftA=0,ftN=0,lastAdj=0;
-const LOOK=0.0036; // radians of turn per pixel dragged at 100%
+const LOOK=0.0036*1.3; // radians of turn per pixel dragged at 100% (old 130% is the new 100%)
 function frame(now){requestAnimationFrame(frame);
   let dt=(now-last)/1000;last=now;if(dt>0.1)dt=0.1;
   // keep the picture as sharp as the phone can hold at a smooth frame rate
