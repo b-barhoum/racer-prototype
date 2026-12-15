@@ -102,7 +102,7 @@ body.touch #keys{display:block}
 <script id="phys">
 /* ---------- Surf movement + map (no three.js here, so it can be tested on its own) ---------- */
 const SURF=(()=>{
-const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:45,friction:5.2,stopspeed:80,jump:301.993,maxvel:3500,r:16,eye:48,dt:0.01,stepLen:6};
+const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:45,friction:5.2,stopspeed:80,jump:301.993,maxvel:3500,r:16,eye:48,dt:0.01,stepLen:6,dimAt:2000,dimK:0.8};
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
 const norm=a=>{const l=Math.hypot(a.x,a.y,a.z);return{x:a.x/l,y:a.y/l,z:a.z/l}};
 
@@ -231,7 +231,7 @@ function buildMap2(OX){
 /* ---- map 3: jungle run. Narrower branch ramps, a full 180 degree sweep, speed jumps, and a giant gorilla to land in ---- */
 function buildMap3(OX){
   const cols=[],deco=[],cps=[],ramps=[];
-  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:2800,gy:600,fl:6500,kl:4000,kd:2000,grav:1150},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
+  const JX=Object.assign({rw:380,rh:700,gap:-750,side:1300,dy:300,len:4400,drop:760,j1g:2000,j1d:900,j2g:2600,j2d:1100,up:150,sw:9,gd:4400,gy:1000,fl:6500,ks:900,ka:[8,18,28,38]},(typeof JUNGLE_TUNE!=='undefined')?JUNGLE_TUNE:{});
   const RW=JX.rw,RH=JX.rh;
   const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
   const ramp=(x,z,ridgeY,len,drop,h,info)=>{
@@ -257,7 +257,10 @@ function buildMap3(OX){
     TT(-22,-1),TT(-22,1),TT(0,-1,{drop:JX.up}),                           // a shallow ramp that bleeds speed
     TT(0,1,{gap:JX.j2g,side:-1150,dy:JX.j2d,jump:2}),
     TT(18,-1),TT(-18,1),TT(15,-1),TT(-12,1,{len:JX.fl}),                   // a long last ramp to build speed
-    TT(0,0,{gap:150,side:0,dy:120,len:JX.kl,drop:-JX.kd,kick:1}),        // then it rises: the launch for the final jump
+    // then it curves upward in short pieces (no sharp corner to catch you): the launch for the final jump
+    // each piece starts a little inside the previous one, on the same line, so the joint is a smooth crease with no notch to catch on
+    ...JX.ka.map((a,i)=>{const pa=i?JX.ka[i-1]:-Math.atan2(JX.drop,JX.fl)/D,ov=JX.rh*Math.sin((a-pa)*D)+80;
+      return TT(0,0,{gap:-ov*Math.cos(a*D),side:0,dy:ov*Math.sin(a*D),len:(JX.ks+ov)*Math.cos(a*D),drop:-(JX.ks+ov)*Math.sin(a*D),kick:1})}),
   ];
   let h=0;const len0=4800,drop0=1000;
   let sx=OX+330,sy=top0-170,sz=-540;
@@ -316,7 +319,7 @@ function groundCheck(pl,cols){
 }
 // inp: {f:-1..1, s:-1..1, jump:bool}; yaw in radians, 0 = looking toward -z
 function tick(pl,inp,cols){
-  const dt=P.dt,v=pl.v;
+  const dt=P.dt,v=pl.v,h0=Math.hypot(v.x,v.z);
   const fx=-Math.sin(pl.yaw),fz=-Math.cos(pl.yaw),rx=Math.cos(pl.yaw),rz=-Math.sin(pl.yaw);
   let wx=fx*inp.f+rx*inp.s,wz=fz*inp.f+rz*inp.s;const wl=Math.hypot(wx,wz);
   let wish=0;if(wl>1e-6){wx/=wl;wz/=wl;wish=P.maxspeed}
@@ -337,9 +340,11 @@ function tick(pl,inp,cols){
   for(let k=0;k<n;k++){pl.p.x+=v.x*h;pl.p.y+=v.y*h;pl.p.z+=v.z*h;if(collide(pl,cols))ramp=true}
   const was=pl.ground;pl.ground=groundCheck(pl,cols);pl.onRamp=ramp&&!pl.ground;
   if(pl.ground)v.y=0;
+  // diminishing returns: any speed gained above 2000 only counts 80%
+  {const h1=Math.hypot(v.x,v.z),lo=Math.max(h0,P.dimAt);if(h1>lo){const k=(lo+(h1-lo)*P.dimK)/h1;v.x*=k;v.z*=k}}
   return{jumped,landed:!was&&pl.ground};
 }
-function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(900,r.L*.15),H=map.dropH||450;
+function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
 return{P,buildMap,buildMap2,buildMap3,newPlayer,tick,query,prism,dropSpawn};
 })();
