@@ -482,7 +482,7 @@ function buildMap5(OX){
   const killY=(cp,pl)=>{let y=ft-900;for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+8);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
   return{name:'Frostbite',theme:'ice',cols,cps,deco,ramps,vis,pieces,zoneOf,nst:1,lowest:ft,ox:OX,noCp:true,killY,goal,finishBeams:{c:fc,y:ft,F,R:Rr,hx:fw2,hz:fl}};
 }
-function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||110;
+function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
 return{P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,newPlayer,tick,query,prism,dropSpawn};
 })();
