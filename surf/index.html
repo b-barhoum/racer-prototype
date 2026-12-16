@@ -500,6 +500,8 @@ if(isTouch)document.body.classList.add('touch');
 const store={get(k,d){try{const v=localStorage.getItem('surfproto.'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem('surfproto.'+k,JSON.stringify(v))}catch(_){}}};
 const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1,gflip:false,gfx:'auto',sfx:.5},store.get('settings',{}));
 S.ctrl='classic'; // only Classic controls now (Split + motion, Easy and One thumb were removed)
+// Bilal plays at the old 25% mouse speed: that is now 100%. Saved values are rescaled so nobody's speed changes.
+if(!S.mouse4){if(store.get('settings',{}).mouse!=null)S.mouse=Math.min(6,S.mouse*4);S.mouse4=1}
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
@@ -946,7 +948,7 @@ addEventListener('blur',()=>{for(const k in kb)kb[k]=0});
 const lock=()=>{try{const r=canvas.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}};
 canvas.addEventListener('mousedown',()=>{if(!isTouch&&document.pointerLockElement!==canvas&&!menuOpen)lock()});
 layer.addEventListener('mousedown',()=>{if(!isTouch&&!menuOpen)lock()});
-addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){yaw-=e.movementX*0.0022*S.mouse;pitch-=e.movementY*0.0022*S.mouse*(S.invert?-1:1)}});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){yaw-=e.movementX*0.00055*S.mouse;pitch-=e.movementY*0.00055*S.mouse*(S.invert?-1:1)}});
 let ayPrev=null,ayT=0,ayV=0,rampT=-1,autoS=0;
 // Easy controls: on (or just off) a ramp, hold toward the ramp; in the air, strafe the way you are turning
 function autoStrafe(){const now=performance.now()/1000,dt=Math.min(.1,now-ayT||.016);ayT=now;
@@ -1154,7 +1156,7 @@ function openSettings(){openMenu(`<h1>Settings</h1>
   
   <div class="row"><span>Graphics</span><div class="seg"><button data-gfx="fast" class="${S.gfx==='fast'?'sel':''}">Fast</button><button data-gfx="auto" class="${S.gfx==='auto'?'sel':''}">Auto</button><button data-gfx="sharp" class="${S.gfx==='sharp'?'sel':''}">Sharp</button></div></div>
   <div class="row"><span>${S.ctrl==='split'&&isTouch?'Drag speed':'Look speed'}</span><input type="range" id="sens" min="0.3" max="2" step="0.05" value="${S.sens}"><b id="sensv">${Math.round(S.sens*100)}%</b></div>
-  ${isTouch?'':`<div class="row"><span>Mouse speed</span><input type="range" id="mouse" min="0.2" max="3" step="0.05" value="${S.mouse}"><b id="mousev">${Math.round(S.mouse*100)}%</b></div>`}
+  ${isTouch?'':`<div class="row"><span>Mouse speed</span><input type="range" id="mouse" min="0.2" max="6" step="0.05" value="${S.mouse}"><b id="mousev">${Math.round(S.mouse*100)}%</b></div>`}
   <div class="row"><span>Music</span><input type="range" id="musv" min="0" max="1" step="0.05" value="${S.music}"><b id="musvv">${Math.round(S.music*100)}%</b></div>
   <div class="row"><span>Wind and jungle sounds</span><input type="range" id="sfxv" min="0" max="1" step="0.05" value="${S.sfx}"><b id="sfxvv">${Math.round(S.sfx*100)}%</b></div>
   <div class="row"><span>Invert up and down</span><div class="seg"><button data-i="0" class="${!S.invert?'sel':''}">Off</button><button data-i="1" class="${S.invert?'sel':''}">On</button></div></div>
