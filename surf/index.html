@@ -50,8 +50,8 @@ body.split #kd{left:auto;right:0;width:30%;padding-right:env(safe-area-inset-rig
 body.split #kw{left:calc(15% - 30px)}
 #gyro{top:calc(max(10px,env(safe-area-inset-top)) + 40px);left:calc(max(12px,env(safe-area-inset-left)) + 4px);font-size:13px;color:var(--dim);max-width:46vw}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 62%,rgba(0,0,0,.28) 100%)}
-.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0 4px}
-.maps button{border:2px solid transparent;background:rgba(255,255,255,.08);color:var(--ink);border-radius:10px;padding:12px 14px;text-align:left;font:600 15px "Barlow Semi Condensed",sans-serif;cursor:pointer;min-height:44px}
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0 4px}
+.maps button{border:2px solid transparent;background:rgba(255,255,255,.08);color:var(--ink);border-radius:10px;padding:10px 12px;text-align:left;font:600 15px "Barlow Semi Condensed",sans-serif;cursor:pointer;min-height:44px}
 .maps button.sel{border-color:var(--acc)}
 .maps b{display:block;font-size:21px;margin-bottom:2px}.maps span{color:var(--dim);font-weight:500}
 .lb{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 14px;margin:8px 0;text-align:left;font:500 15px "Barlow Semi Condensed",sans-serif}
@@ -66,7 +66,7 @@ body.easy #keys,body.thumb #keys{display:none!important}
 /* overlays */
 #menu,#rot{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:rgba(10,14,20,.55);padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #menu.hide,#rot.hide{display:none}
-.card{background:rgba(14,18,25,.92);border-radius:12px;padding:16px 22px;max-width:min(620px,94vw);max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;text-align:center}
+.card{background:rgba(14,18,25,.92);border-radius:12px;padding:16px 22px;max-width:min(780px,94vw);max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;text-align:center}
 .card h1{margin:0 0 4px;font:700 34px/1.05 "Barlow Semi Condensed",sans-serif;letter-spacing:.01em}
 .card p{margin:6px 0;color:var(--dim);font-weight:500;font-size:16px;line-height:1.35}
 .card .tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0;text-align:left}
@@ -356,16 +356,68 @@ function tick(pl,inp,cols){
   let boosted=false;if(pl.boostArm&&!ramp&&!pl.ground){const B=pl.boostArm,sp=Math.hypot(v.x,v.y,v.z),ns=Math.max(0,Math.min(B.L0+B.g*(sp-B.s0),B.L0+B.cap)),b=ns/sp;v.x*=b;v.y*=b;v.z*=b;pl.boostArm=0;pl.boosted=true;boosted=true}
   return{jumped,landed:!was&&pl.ground,boosted};
 }
-function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
+/* ---- map 4: Surf_adrenaline. The first map's look, five stages that get harder: straight, gentle turns, a sharp 180, speed jumps, a sharp 180 into a final jump ---- */
+var ADR_TUNE;
+function buildMap4(OX){
+  const cols=[],deco=[],cps=[],ramps=[],plats=[];
+  const RH=760;
+  const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
+  const ramp=(x,z,ridgeY,len,drop,h,RW,info)=>{
+    const a=Math.atan2(drop,len),L=Math.hypot(len,drop),F=fw(h),Rr=rt(h);
+    const uz={x:F.x*Math.cos(a),y:-Math.sin(a),z:F.z*Math.cos(a)},ux={x:Rr.x,y:0,z:Rr.z},uy=norm(cross(ux,uz));
+    const o={x:x-uy.x*RH,y:ridgeY-uy.y*RH,z:z-uy.z*RH};
+    const c=prism(o,ux,uy,uz,[[-RW,0],[RW,0],[0,RH]],L,Object.assign({kind:'ramp',H:RH,ri:ramps.length,lowY:ridgeY-drop-RH},info));
+    cols.push(c);ramps.push(c);return c};
+  const box=(cx,top,cz,sx,sy,sz,h,info)=>{const F=fw(h),Rr=rt(h);
+    const c=prism({x:cx-F.x*sz,y:top-sy/2,z:cz-F.z*sz},{x:Rr.x,y:0,z:Rr.z},{x:0,y:1,z:0},{x:F.x,y:0,z:F.z},[[-sx,-sy/2],[sx,-sy/2],[sx,sy/2],[-sx,sy/2]],sz*2,Object.assign({kind:'box'},info));
+    cols.push(c);return c};
+  const D=Math.PI/180,T=Object.assign({u:45,ug:800,us:-1500,udy:350,j1:1700,j2:2200,jf:2600},ADR_TUNE||{});
+  const R=(side,o)=>Object.assign({turn:0,gap:-1050,side:side*1400,dy:280,len:4600,drop:760,rw:520},o||{});
+  const U=(dir,o)=>R(0,Object.assign({turn:dir*T.u,gap:T.ug,side:dir*T.us,dy:T.udy,len:4400,drop:760,rw:480},o||{}));
+  // stage list: each starts on a platform (or the start) and ends on the next platform
+  const ST=[
+    [R(-1),R(1),R(-1)],                                                               // 1: like the first map, a bit longer
+    [R(1,{turn:15}),R(-1,{turn:-15}),R(1,{gap:900,dy:800,len:5000,drop:900}),R(-1,{turn:12}),R(1,{turn:-12})], // 2: gentle turns and a small gap
+    [R(-1,{rw:480}),U(1),U(1),U(1),U(1),R(1,{rw:480})],                               // 3: a sharp 180 to the left
+    [R(-1,{rw:470,len:5200,drop:950}),R(1,{gap:T.j1,dy:1100,len:5400,drop:1050,rw:470}),R(-1,{rw:460}),R(1,{gap:T.j2,dy:1400,len:5600,drop:1100,rw:460}),R(-1,{rw:460})], // 4: speed jumps
+    [R(1,{rw:460}),U(-1,{rw:450}),U(-1,{rw:450}),U(-1,{rw:450}),U(-1,{rw:450}),R(-1,{rw:450,len:5600,drop:1150}),R(1,{gap:T.jf,dy:1700,len:6000,drop:1200,rw:440})], // 5: sharp 180 right, then the big final jump
+  ];
+  let h=0,top=11000,front={x:OX,z:-450};
+  box(OX,top,0,450,160,450,0,{tex:'start'});
+  cps.push({name:'Start',min:{x:OX-450,y:top,z:-450},max:{x:OX+450,y:top+400,z:450},spawn:{x:OX,y:top+P.r+1,z:-330},yaw:0,stage:0});
+  deco.push({gate:true,x:OX,y:top,z:-450,label:'STAGE 1',stage:-1,yaw:0,span:1000});
+  ST.forEach((seq,s)=>{
+    let F=fw(h),Rr=rt(h);
+    // first ramp starts just past the platform's front edge, a little to one side, so you walk off onto its face
+    let bx=front.x+F.x*120+Rr.x*400*(seq[0].side<0?-1:1),bz=front.z+F.z*120+Rr.z*400*(seq[0].side<0?-1:1),by=top-170,E;
+    seq.forEach((q,i)=>{
+      if(i){F=fw(h);Rr=rt(h);bx=E.x+F.x*q.gap+Rr.x*q.side;bz=E.z+F.z*q.gap+Rr.z*q.side;by=E.y-q.dy;h+=q.turn*D}
+      ramp(bx,bz,by,q.len,q.drop,h,q.rw,{stage:s,jump:q.gap>0&&!q.turn?1:0});
+      E={x:bx+fw(h).x*q.len,y:by-q.drop,z:bz+fw(h).z*q.len}});
+    h=Math.round(h/(Math.PI/2))*(Math.PI/2);F=fw(h);Rr=rt(h);   // platforms sit square: each stage's turns add up to 0 or 180
+    const last=s===ST.length-1,pt=E.y-900,plen=last?1300:900,pw=last?1700:1400,c={x:E.x+F.x*(200+plen),z:E.z+F.z*(200+plen)};
+    box(c.x,pt,c.z,pw,200,plen,h,{tex:last?'finish':'plat'});plats.push(pt);
+    const ex=Math.abs(F.x)*plen+Math.abs(Rr.x)*pw,ez=Math.abs(F.z)*plen+Math.abs(Rr.z)*pw;
+    front={x:c.x+F.x*plen,z:c.z+F.z*plen};
+    cps.push({name:last?'Finish':'Stage '+(s+2),min:{x:c.x-ex,y:pt,z:c.z-ez},max:{x:c.x+ex,y:pt+600,z:c.z+ez},
+      spawn:{x:c.x+F.x*(plen-130),y:pt+P.r+1,z:c.z+F.z*(plen-130)},yaw:h,stage:s+1,finish:last});
+    deco.push({gate:true,x:last?c.x:front.x,y:pt,z:last?c.z:front.z,label:last?'FINISH':'STAGE '+(s+2),stage:last?4:s,yaw:h,span:last?2200:1500});
+    top=pt});
+  // falling: below the lower of the next few ramps or the platform of the stage you are in
+  const killY=(cp,pl)=>{const st=pl.lastRamp>=0?ramps[pl.lastRamp].stage:0;let y=Math.min(plats[st],cp>0?plats[cp-1]:1e9)-900;
+    for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+4);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
+  return{name:'Surf_adrenaline',cols,cps,deco,ramps,nst:ST.length,lowest:top,ox:OX,killY,dropH:1400};
+}
+function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||1100;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
-return{P,buildMap,buildMap2,buildMap3,newPlayer,tick,query,prism,dropSpawn};
+return{P,buildMap,buildMap2,buildMap3,buildMap4,newPlayer,tick,query,prism,dropSpawn};
 })();
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-const {P,buildMap,buildMap2,buildMap3,newPlayer,tick,dropSpawn}=SURF;
+const {P,buildMap,buildMap2,buildMap3,buildMap4,newPlayer,tick,dropSpawn}=SURF;
 const $=id=>document.getElementById(id);
 const isTouch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 if(isTouch)document.body.classList.add('touch');
@@ -373,24 +425,27 @@ if(isTouch)document.body.classList.add('touch');
 /* ---------- settings ---------- */
 const store={get(k,d){try{const v=localStorage.getItem('surfproto.'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem('surfproto.'+k,JSON.stringify(v))}catch(_){}}};
 const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1,gflip:false,gfx:'auto',sfx:.5},store.get('settings',{}));
+S.ctrl='classic'; // only Classic controls now (Split + motion, Easy and One thumb were removed)
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
-const BEST_KEYS=['best','best_long','best_jungle'];
+const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline'];
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 /* ---------- player name + top 5 leaderboard per map ----------
    Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
    it is also shared online so everyone sees the same top 5. */
-const LB={url:'',key:''};
+const LB={url:'https://lwctndodvzjnvcryotah.supabase.co',key:'sb_publishable_A8lJSw8y20J_uW6FJsrH1A_LzTDcSf_'};
+// new-style keys (sb_...) go only in the apikey header; old JWT anon keys also need Authorization
+const lbHead=()=>Object.assign({apikey:LB.key},LB.key.startsWith('sb_')?{}:{Authorization:'Bearer '+LB.key});
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lbLocal=i=>store.get('lb_'+i,[]);
 function top5(list){const by={};for(const e of list){const k=e.n.toLowerCase();if(!by[k]||e.t<by[k].t)by[k]=e}return Object.values(by).sort((a,b)=>a.t-b.t).slice(0,5)}
 const lbCache={};
 async function lbFetch(i){if(!LB.url)return top5(lbLocal(i));
-  try{const r=await fetch(`${LB.url}/rest/v1/scores?select=name,t&map=eq.${i}&order=t.asc&limit=100`,{headers:{apikey:LB.key,Authorization:'Bearer '+LB.key}});
+  try{const r=await fetch(`${LB.url}/rest/v1/scores?select=name,t&map=eq.${i}&order=t.asc&limit=100`,{headers:lbHead()});
     const rows=await r.json();lbCache[i]=top5(rows.map(x=>({n:x.name,t:+x.t})).concat(lbLocal(i)));return lbCache[i]}catch(_){return top5(lbLocal(i))}}
 function lbSubmit(i,t){const n=S.name||'Player';const l=lbLocal(i);l.push({n,t});store.set('lb_'+i,top5(l));
-  if(LB.url)fetch(`${LB.url}/rest/v1/scores`,{method:'POST',headers:{apikey:LB.key,Authorization:'Bearer '+LB.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({map:i,name:n,t:+t.toFixed(3)})}).catch(()=>{})}
+  if(LB.url)fetch(`${LB.url}/rest/v1/scores`,{method:'POST',headers:Object.assign(lbHead(),{'Content-Type':'application/json',Prefer:'return=minimal'}),body:JSON.stringify({map:i,name:n,t:+t.toFixed(3)})}).catch(()=>{})}
 function lbHtml(i,list){const me=(S.name||'').toLowerCase();
   return `<h3>Top 5 · ${esc(MAPS[i].name)}${LB.url?'':' (this device)'}</h3>`+(list.length?`<ol>${list.map(e=>`<li class="${e.n.toLowerCase()===me?'me':''}"><span>${esc(e.n)}</span><b>${fmt(e.t)}</b></li>`).join('')}</ol>`:'<div class="e">No times yet. Be the first.</div>')}
 function lbShow(el,i){if(!el)return;el.innerHTML=lbHtml(i,top5(lbLocal(i)).concat([]));lbFetch(i).then(l=>{if(el.isConnected)el.innerHTML=lbHtml(i,l)})}
@@ -412,7 +467,7 @@ const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 const HOR='#c9d6e2';
 scene.fog=new THREE.Fog(lin(HOR),9000,46000);
 
-const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000)];
+const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000),buildMap4(-200000)];
 let mi=Math.min(MAPS.length-1,Math.max(0,S.map|0)),map=MAPS[mi];
 const sunDir=new THREE.Vector3(-0.45,0.55,-0.7).normalize();
 
@@ -439,7 +494,7 @@ const sunL=new THREE.DirectionalLight(0xfff1dc,1.35);const hemiL=new THREE.Hemis
 function cv(w,h,fn,linear){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);if(!linear)t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ANI;return t}
 function noise(g,w,h,a){const id=g.getImageData(0,0,w,h),d=id.data;for(let i=0;i<d.length;i+=4){const n=(Math.random()-.5)*a;d[i]+=n;d[i+1]+=n;d[i+2]+=n}g.putImageData(id,0,0)}
-const STAGE=[{c:'#3aa6b9',d:'#1d5966'},{c:'#d9873f',d:'#7a3f17'},{c:'#7d74d6',d:'#383273'}];
+const STAGE=[{c:'#3aa6b9',d:'#1d5966'},{c:'#d9873f',d:'#7a3f17'},{c:'#7d74d6',d:'#383273'},{c:'#d4485e',d:'#6b1a2a'},{c:'#cfae3a',d:'#665214'}];
 // v=1 (top of the canvas) is the ridge, v=0 the base
 function rampTex(st){return cv(512,1024,(g,w,h)=>{
   const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#f4f6f7');gr.addColorStop(.026,'#f4f6f7');gr.addColorStop(.03,st.c);gr.addColorStop(.6,st.c);gr.addColorStop(1,st.d);
@@ -502,7 +557,7 @@ function labelTex(txt,col){return cv(1024,128,(g,w,h)=>{g.fillStyle='#14181e';g.
   g.font='700 84px "Barlow Semi Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f3f5f7';g.fillText(txt,w/2,h/2-4)})}
 const gateMat=new THREE.MeshStandardMaterial({color:0x2a3038,roughness:.5,metalness:.4});
 function gate(d){
-  const col=d.label==='FINISH'?'#e0483a':STAGE[Math.min(2,d.stage+1)].c;
+  const col=d.label==='FINISH'?'#e0483a':STAGE[Math.min(STAGE.length-1,d.stage+1)].c;
   const grp=new THREE.Group();const span=d.span||(d.stage<0?1000:1500),hgt=620;
   for(const sx of[-1,1]){const p=new THREE.Mesh(new THREE.BoxGeometry(70,hgt,70),gateMat);p.position.set(sx*span/2,hgt/2,0);grp.add(p);
     const s=new THREE.Mesh(new THREE.BoxGeometry(74,hgt*.8,8),new THREE.MeshBasicMaterial({color:col}));s.position.set(sx*span/2,hgt*.45,36);grp.add(s)}
@@ -843,11 +898,11 @@ let pl=newPlayer(map.cps[0].spawn,0);const prev={x:0,y:0,z:0};
 let surfed=false,cp=0,state='ready',simT=0,t0=0,splits=[],runTime=0;
 const fmt=t=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
 function spawnAt(i){surfed=false;const c=map.cps[i];pl=newPlayer(c.spawn,c.yaw);yaw=c.yaw;pitch=-0.05;prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z}
-let cdT=0,dropSide=-1;
+let cdT=0,dropSide=0; // drop straight down onto the middle of the first ramp's top
 function placeDrop(){const d=dropSpawn(map,dropSide);pl=newPlayer(d,d.yaw);prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z}
 function restart(){cp=0;splits=[];runTime=0;surfed=false;state='count';cdT=3;const d=dropSpawn(map,dropSide);yaw=d.yaw;pitch=-0.35;placeDrop();updStage();showCount()}
 function showCount(){const el=$('count');if(state!=='count'&&!(state==='run'&&runTime<.6)){el.style.display='none';return}el.style.display='block';
-  el.firstChild.textContent=state==='count'?Math.ceil(cdT):'GO';el.lastChild.textContent=state==='count'?(dropSide<0?'Left side':'Right side')+'  ·  A = left, D = right':''}
+  el.firstChild.textContent=state==='count'?Math.ceil(cdT):'GO';el.lastChild.textContent=state==='count'?'Strafe left or right when you land':''}
 function toCheckpoint(){if(map.noCp||cp===0)restart();else spawnAt(cp)}
 const THEMES={sky:{zen:[.20,.42,.74],hor:[.79,.84,.89],low:[.60,.67,.76],cla:.75,fog:'#c9d6e2',near:9000,far:46000,sun:0xfff1dc,si:1.35,hs:0xcfe0ff,hg:0x5a626e,hi:.75,exp:.92},
   jungle:{zen:[.46,.60,.56],hor:[.72,.80,.66],low:[.36,.44,.32],cla:.3,fog:'#8a9e80',near:3000,far:42000,sun:0xffe0a0,si:1.6,hs:0xd8f0c0,hg:0x2a3a1c,hi:.9,exp:.95}};
@@ -884,14 +939,14 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
   $('nmok').onclick=ok;f.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')ok()};f.onkeyup=e=>e.stopPropagation();setTimeout(()=>f.focus(),50)}
 function intro(){if(!S.name)return askName(intro);openMenu(`<h1>Surf</h1>
   <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
-  ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>`:''}
+  
   <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'+(S.ctrl==='split'||!isTouch?'':' Slide your thumb across to switch.')}</div>
   <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Tilt the phone left or right like a steering wheel to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
   <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div></div>
@@ -907,10 +962,7 @@ function finishCard(t,pb){const b=bests[mi];openMenu(`<h1>${pb?'New best time':'
   <button class="go" id="again">Run again</button> <button class="go" id="other" style="background:rgba(255,255,255,.12);color:var(--ink)">Change map</button>`);
   $('again').onclick=()=>{restart();closeMenu()};$('other').onclick=intro;lbShow($('lbF'),mi)}
 function openSettings(){openMenu(`<h1>Settings</h1>
-  ${isTouch?`<div class="row"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>
-  <p style="text-align:left;font-size:14px;margin:0 0 6px">${S.ctrl==='split'?'A bottom left, D bottom right. Tilt the phone like a steering wheel to turn, tip it to look up or down. Touch anywhere else to hop or fine-tune by dragging.':S.ctrl==='easy'?'No A or D. Just drag to steer: the game holds you on the ramp and strafes for you in the direction you turn. The bar above the timer goes green while you are gaining speed.':S.ctrl==='thumb'?'One finger does it all: hold the left half of the screen to lean left (A) or the right half to lean right (D), and drag that same finger to steer.':'A and D bottom left. Drag anywhere else to turn and hold to hop.'}</p>
-  ${S.ctrl==='split'?`<div class="row"><span>Motion speed</span><input type="range" id="gsens" min="0.5" max="3" step="0.05" value="${S.gsens}"><b id="gsensv">${Math.round(S.gsens*100)}%</b></div>`:''}`:''}
-  ${isTouch&&S.ctrl==='split'?`<div class="row"><span>Reverse motion left and right</span><div class="seg"><button data-g="0" class="${!S.gflip?'sel':''}">Off</button><button data-g="1" class="${S.gflip?'sel':''}">On</button></div></div>`:''}
+  
   <div class="row"><span>Graphics</span><div class="seg"><button data-gfx="fast" class="${S.gfx==='fast'?'sel':''}">Fast</button><button data-gfx="auto" class="${S.gfx==='auto'?'sel':''}">Auto</button><button data-gfx="sharp" class="${S.gfx==='sharp'?'sel':''}">Sharp</button></div></div>
   <div class="row"><span>${S.ctrl==='split'&&isTouch?'Drag speed':'Look speed'}</span><input type="range" id="sens" min="0.3" max="2" step="0.05" value="${S.sens}"><b id="sensv">${Math.round(S.sens*100)}%</b></div>
   ${isTouch?'':`<div class="row"><span>Mouse speed</span><input type="range" id="mouse" min="0.2" max="3" step="0.05" value="${S.mouse}"><b id="mousev">${Math.round(S.mouse*100)}%</b></div>`}
@@ -952,7 +1004,7 @@ function frame(now){requestAnimationFrame(frame);
      if(gyroOn){yaw+=gyX;pitch+=gyY*(S.invert?-1:1)}gyX=gyY=0}
     pitch=Math.max(-1.55,Math.min(1.55,pitch));
     const inp=readKeys();acc+=dt;
-    if(state==='count'){acc=0;if(inp.s&&inp.s!==dropSide){dropSide=inp.s;placeDrop()}cdT-=dt;
+    if(state==='count'){acc=0;cdT-=dt;
       if(cdT<=0){state='run';t0=simT;chime(990,.3,.15)}else if(Math.ceil(cdT)!==Math.ceil(cdT+dt))chime(660,.15,.12)}
     showCount();
     while(state!=='count'&&acc>=P.dt){acc-=P.dt;prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z;pl.yaw=yaw;
@@ -962,7 +1014,7 @@ function frame(now){requestAnimationFrame(frame);
   cam.position.set(prev.x+(pl.p.x-prev.x)*a,prev.y+(pl.p.y-prev.y)*a+P.eye,prev.z+(pl.p.z-prev.z)*a);
   cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);skyMat.uniforms.t.value=now/1000;
   const hs=Math.hypot(pl.v.x,pl.v.z);
-  if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.12,Math.max(0,sp-200)/2400*.12)*S.sfx*2,ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
+  if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.12,Math.max(0,sp-200)/2400*.12)*S.sfx*.7,ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
   if(S.ctrl==='easy'&&isTouch){const g=(hs-(frame.hs||hs))/Math.max(dt,.001);frame.hs=hs;frame.g=(frame.g||0)+(g-(frame.g||0))*Math.min(1,dt*6);
     const f=Math.max(-1,Math.min(1,frame.g/500)),el=$('sync').firstChild;el.style.left=f<0?(50+f*50)+'%':'50%';el.style.right=f<0?'50%':(50-f*50)+'%';el.style.background=f<0?'#ff6b5a':'#53e08a'}
   hudT+=dt;if(hudT>0.05){hudT=0;$('spd').textContent=Math.round(hs);$('time').textContent=fmt(state==='count'?0:runTime)}
