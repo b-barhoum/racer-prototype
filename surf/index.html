@@ -440,7 +440,7 @@ const FROST={name:'Frostbite',theme:'ice',label:'FROSTBITE',top:14000,pieces:(OX
 ]};
 // Abyss: tier 2. Narrow steep ramps, small blade ramps used as stepping stones, rock arches to fly through,
 // a slot under a ceiling, a long open jump, big bends, a climb, and a long final drop into a portal
-const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:2600,tune:{bg:1300,bs:700,bd:800,bl:1700,bw:340,ag:1200,as:700,ad:900,c1l:12000,c1d:2400,c1t:70,aw:1600,ah:1400,au:-300},pieces:(OX,top0,k,T)=>[
+const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:2600,tune:{bg:1300,bs:700,bd:800,bl:1700,bw:340,ag:1200,as:700,ad:900,c1l:12000,c1d:2400,c1t:70,aw:1600,ah:1400,au:-300,cg:700,cdy:600,cl:300},pieces:(OX,top0,k,T)=>[
   {x:OX+380,z:-520,y:top0-170,len:7000,drop:2300,rw:420},
   {gap:T.bg*k,side:T.bs,dy:T.bd,len:T.bl,drop:420,rw:T.bw,frame:{}},
   {gap:T.bg*k,side:-T.bs,dy:T.bd,len:T.bl,drop:420,rw:T.bw,frame:{}},
@@ -451,7 +451,7 @@ const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:2600,tune:
   {gap:2600*k,side:1200,dy:1700,len:5000,drop:1100,rw:400,frame:{up:600}},
   {gap:-600,side:-1300,dy:280,len:T.c1l,drop:T.c1d,rw:390,turn:-T.c1t-10,lead:.2},
   {gap:800*k,side:1200,dy:700,len:4200,drop:950,rw:370,arch:{w:T.aw-100,h:T.ah-100,up:T.au}},
-  {gap:500*k,side:-1300,dy:300,len:3400,drop:-450,rw:420},
+  {gap:T.cg*k,side:-1200,dy:T.cdy,len:3600,drop:-T.cl,rw:420},  // a climb: you need the speed you kept
   {gap:700*k,side:1300,dy:1800,len:4500,drop:1000,rw:370,frame:{}},
   {gap:-600,side:1300,dy:280,len:5600,drop:1200,rw:380,turn:60,lead:.25,roof:[.45,1]},
   {gap:-600,side:-1300,dy:280,len:6000,drop:2400,rw:400},
@@ -474,7 +474,7 @@ function buildRun(OX,DEF){
     cols.push(c);ramps.push(c);
     if(roof){const a0=roof[0]*f.L,L=(roof[1]-roof[0])*f.L,o={x:f.o.x+f.uz.x*a0,y:f.o.y+f.uz.y*a0,z:f.o.z+f.uz.z*a0},yc=RH*T.yc,W=RW+700;
       // what you hit is 60 units lower than the rock you see, so the camera never ends up inside the rock
-      cols.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc],[W,yc],[W,yc+900],[-W,yc+900]],L,{kind:'roof',hide:1}));
+      cols.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc],[W,yc],[W,yc+900],[-W,yc+900]],L,{kind:'roof',hide:1,cont:roof[0]===0&&info.cont?1:0}));
       vis.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc+60],[W,yc+60],[W,yc+900],[-W,yc+900]],L,{kind:'roof'}));
       for(const sd of[-1,1])vis.push(prism(o,f.ux,f.uy,f.uz,[[sd<0?-W:RW+40,-900],[sd<0?-RW-40:W,-900],[sd<0?-RW-40:W,yc+100],[sd<0?-W:RW+40,yc+100]],L,{kind:'roof'}));
       c.low=1}
@@ -594,7 +594,7 @@ const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 const HOR='#c9d6e2';
 scene.fog=new THREE.Fog(lin(HOR),9000,46000);
 
-const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000),buildMap4(-200000),buildMap5(-420000)];
+const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000),buildMap4(-200000),buildMap5(-420000),buildMap6(-650000)];
 let mi=Math.min(MAPS.length-1,Math.max(0,S.map|0)),map=MAPS[mi];
 const sunDir=new THREE.Vector3(-0.45,0.55,-0.7).normalize();
 
@@ -614,8 +614,14 @@ const skyMat=new THREE.ShaderMaterial({depthWrite:false,depthTest:false,side:THR
     c+=vec3(1.,.88,.66)*(pow(s,900.)*3.+pow(s,60.)*.18+pow(s,6.)*.10);
     gl_FragColor=vec4(c,1.);}`});
 const sky=new THREE.Mesh(new THREE.SphereGeometry(1000,48,24),skyMat);sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
+// realistic lighting: surfaces pick up soft light and reflections from the sky of the current map
+const pmrem=new THREE.PMREMGenerator(R);
+function updEnv(){try{const T=THEMES[(typeof map!=='undefined'&&map&&map.theme)||'sky'],c=v=>`rgb(${v.map(x=>Math.round(Math.min(1,x)*255)).join(',')})`;
+  const t=cv(256,128,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,c(T.zen));gr.addColorStop(.48,c(T.hor));gr.addColorStop(.52,c(T.hor));gr.addColorStop(1,c(T.low));g.fillStyle=gr;g.fillRect(0,0,w,h);
+    g.fillStyle='rgba(255,250,235,.9)';g.beginPath();g.arc(w*.62,h*.2,6,0,7);g.fill()});
+  t.mapping=THREE.EquirectangularReflectionMapping;const old=scene.environment;scene.environment=pmrem.fromEquirectangular(t).texture;t.dispose();if(old)old.dispose()}catch(e){console.warn(e)}}
 
-const sunL=new THREE.DirectionalLight(0xfff1dc,1.35);const hemiL=new THREE.HemisphereLight(0xcfe0ff,0x5a626e,0.75);scene.add(hemiL);sunL.position.copy(sunDir).multiplyScalar(10000);scene.add(sunL);
+const sunL=new THREE.DirectionalLight(0xfff1dc,1.35);scene.add(sunL.target);const hemiL=new THREE.HemisphereLight(0xcfe0ff,0x5a626e,0.75);scene.add(hemiL);sunL.position.copy(sunDir).multiplyScalar(10000);scene.add(sunL);
 
 /* ---- procedural textures ---- */
 function cv(w,h,fn,linear){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
@@ -729,6 +735,48 @@ function buildIce(M){
    const ring=new THREE.Mesh(new THREE.RingGeometry(700,820,48),new THREE.MeshBasicMaterial({color:0xc58cff,transparent:true,opacity:.7,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
    ring.rotation.x=-Math.PI/2;ring.position.set(B.c.x,B.y+6,B.c.z);G.add(ring)}
   return G}
+/* ---------- Abyss: underwater. White ramps with a light grid and glowing orange edges, deep blue water, seabed with coral and weed, rock arches, line markers, a portal ---------- */
+function buildSea(M){
+  let seed=41;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const G=new THREE.Group();scene.add(G);
+  const rampT=cv(1024,512,(g,w,h)=>{g.fillStyle='#e9eef1';g.fillRect(0,0,w,h);g.strokeStyle='rgba(90,120,140,.28)';g.lineWidth=2;
+    for(let x=0;x<=w;x+=64){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}for(let y=0;y<=h;y+=64){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
+    g.fillStyle='#ff8a2a';g.fillRect(0,0,w,14);g.fillRect(0,h-12,w,12);noise(g,w,h,6)});
+  const glowT=cv(256,256,(g,w,h)=>{g.fillStyle='#000';g.fillRect(0,0,w,h);g.fillStyle='#ff7a1a';g.fillRect(0,0,w,4);g.fillRect(0,h-3,w,3)});
+  M.rampMat=new THREE.MeshStandardMaterial({map:rampT,emissiveMap:glowT,emissive:0xffffff,emissiveIntensity:1.4,roughness:.35,metalness:.05});
+  const rockT=cv(512,512,(g,w,h)=>{g.fillStyle='#24424c';g.fillRect(0,0,w,h);for(let i=0;i<300;i++){g.fillStyle=rnd()<.5?`rgba(90,140,140,${.08+rnd()*.15})`:`rgba(5,15,20,${.15+rnd()*.3})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,8+rnd()*50,4+rnd()*20,rnd()*3,0,7);g.fill()}noise(g,w,h,20)});
+  const rockMat=new THREE.MeshStandardMaterial({map:rockT,roughness:.95});M.platMat=rockMat;
+  for(const c of M.vis)G.add(new THREE.Mesh(prismGeo(c,false),rockMat));
+  const R=M.ramps;const pt=(r,a,lat)=>({x:r.o.x+r.uy.x*r.H+r.uz.x*r.L*a+r.ux.x*lat,y:r.o.y+r.uy.y*r.H+r.uz.y*r.L*a,z:r.o.z+r.uy.z*r.H+r.uz.z*r.L*a+r.ux.z*lat});
+  const segs=R.map(r=>({a:pt(r,0,0),b:pt(r,1,0)}));for(let i=0;i+1<R.length;i++)segs.push({a:pt(R[i],1,0),b:pt(R[i+1],0,0)});
+  const clear=(x,y,z,rad)=>{for(const g of segs){const dx=g.b.x-g.a.x,dy=g.b.y-g.a.y,dz=g.b.z-g.a.z,L2=dx*dx+dy*dy+dz*dz;let t=((x-g.a.x)*dx+(y-g.a.y)*dy+(z-g.a.z)*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const ex=x-g.a.x-dx*t,ey=y-g.a.y-dy*t,ez=z-g.a.z-dz*t;if(ex*ex+ey*ey+ez*ez<(rad+1400)**2)return false}return true};
+  const bed=M.lowest-3200;
+  const sandT=cv(512,512,(g,w,h)=>{g.fillStyle='#4f7f86';g.fillRect(0,0,w,h);for(let i=0;i<400;i++){g.fillStyle=`rgba(${rnd()<.5?200:20},${rnd()<.5?230:60},220,${.04+rnd()*.08})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,10+rnd()*60,4+rnd()*20,rnd()*3,0,7);g.fill()}noise(g,w,h,10)});sandT.repeat.set(70,70);
+  const xs=R.map(r=>r.bc.x),zs=R.map(r=>r.bc.z);
+  const sand=new THREE.Mesh(new THREE.PlaneGeometry(260000,260000),new THREE.MeshStandardMaterial({map:sandT,roughness:1}));sand.rotation.x=-Math.PI/2;sand.position.set((Math.min(...xs)+Math.max(...xs))/2,bed,(Math.min(...zs)+Math.max(...zs))/2);G.add(sand);
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),V=(x,y,z)=>new THREE.Vector3(x,y,z),col=new THREE.Color();
+  // rock spires and coral on the seabed beside the run
+  const rg=new THREE.IcosahedronGeometry(1,2);{const p=rg.attributes.position;for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j),f=.8+.2*Math.sin(x*4.3)*Math.cos(z*3.1)+.1*Math.sin(y*7);p.setXYZ(j,x*f,y*f,z*f)}rg.computeVertexNormals()}
+  const spires=[],coral=[],weed=[];
+  R.forEach((r,i)=>{if(i%3)return;for(const sd of[-1,1]){const p=pt(r,rnd(),sd*(2600+rnd()*5000));const top=p.y-800-rnd()*2500;
+      if(clear(p.x,(top+bed)/2,p.z,1500))spires.push([p.x,(top+bed)/2,p.z,900+rnd()*700,(top-bed)/2,900+rnd()*700]);
+      for(let k=0;k<6;k++){const c=pt(r,rnd(),sd*(1500+rnd()*9000));coral.push([c.x,bed+100,c.z,150+rnd()*450]);weed.push([c.x+(rnd()-.5)*900,bed,c.z+(rnd()-.5)*900,40+rnd()*50,700+rnd()*1500])}}});
+  {const im=new THREE.InstancedMesh(rg,rockMat,spires.length);spires.forEach((a,i)=>{e.set(0,rnd()*6,0);q.setFromEuler(e);m4.compose(V(a[0],a[1],a[2]),q,V(a[3],a[4],a[5]));im.setMatrixAt(i,m4)});G.add(im)}
+  {const im=new THREE.InstancedMesh(rg,new THREE.MeshStandardMaterial({roughness:.8}),coral.length);const cs=['#ff6f61','#ffb347','#c86dd7','#ff8fb1','#4fd1c5','#f6e05e'];
+   coral.forEach((a,i)=>{e.set(rnd(),rnd()*6,rnd());q.setFromEuler(e);m4.compose(V(a[0],a[1],a[2]),q,V(a[3],a[3]*(.6+rnd()),a[3]));im.setMatrixAt(i,m4);im.setColorAt(i,col.set(cs[i%cs.length]))});G.add(im)}
+  {const cg=new THREE.ConeGeometry(1,1,5);cg.translate(0,.5,0);const im=new THREE.InstancedMesh(cg,new THREE.MeshStandardMaterial({color:0x2f8a4a,roughness:.9}),weed.length);
+   weed.forEach((a,i)=>{e.set((rnd()-.5)*.3,0,(rnd()-.5)*.3);q.setFromEuler(e);m4.compose(V(a[0],a[1],a[2]),q,V(a[3],a[4],a[3]));im.setMatrixAt(i,m4)});G.add(im)}
+  // glowing triangle frames that show the line through a jump
+  const glow=c=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
+  for(const f of M.frames){const t=new THREE.Mesh(new THREE.TorusGeometry(520,16,4,3),glow(0x5ff6ff));t.position.set(f.x,f.y,f.z);t.rotation.set(0,f.h,Math.PI/2);G.add(t)}
+  // portal at the end
+  {const B=M.finishBeams,ring=new THREE.Mesh(new THREE.TorusGeometry(1500,90,12,48),glow(0xff8a2a));ring.position.set(B.c.x,B.y+1700,B.c.z);ring.rotation.y=Math.atan2(B.F.x,B.F.z);G.add(ring);
+   const disc=new THREE.Mesh(new THREE.CircleGeometry(1450,48),new THREE.MeshBasicMaterial({color:0x2fd6ff,transparent:true,opacity:.25,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));disc.position.copy(ring.position);disc.rotation.copy(ring.rotation);G.add(disc)}
+  // light shafts from the surface
+  {const sm=new THREE.MeshBasicMaterial({color:0x9fe6ff,transparent:true,opacity:.07,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+   for(let i=0;i<26;i++){const r=R[Math.floor(rnd()*R.length)],p=pt(r,rnd(),(rnd()-.5)*12000);const m=new THREE.Mesh(new THREE.PlaneGeometry(700+rnd()*900,26000),sm);m.position.set(p.x,p.y+3000,p.z);m.rotation.set(0,rnd()*3,.18);G.add(m)}}
+  return G}
 // one smooth mesh for a bending ramp made of many short collision pieces, so you never see the joins
 function sweepGeo(segs){const pos=[],uv=[],idx=[];let u=0,last=null;
   const P=(c,a,b,w)=>[c.o.x+c.ux.x*a+c.uy.x*b+c.uz.x*w,c.o.y+c.ux.y*a+c.uy.y*b+c.uz.y*w,c.o.z+c.ux.z*a+c.uy.z*b+c.uz.z*w];
@@ -742,6 +790,7 @@ function sweepGeo(segs){const pos=[],uv=[],idx=[];let u=0,last=null;
 const ridgeMat=new THREE.MeshBasicMaterial({color:0xffffff});
 for(const M of MAPS)if(M.theme==='jungle')M.jungle=buildJungle(M);
 for(const M of MAPS)if(M.theme==='ice')M.ice=buildIce(M);
+for(const M of MAPS)if(M.theme==='sea')M.sea=buildSea(M);
 for(const M of MAPS)for(const sw of M.sweeps||[])if(sw.length){const m=new THREE.Mesh(sweepGeo(sw),M.rampMat||rampMats[0]);m.material.side=THREE.DoubleSide;scene.add(m);for(const c of sw)c.swMesh=m}
 for(const M of MAPS)for(const c of M.cols){
   const ramp=c.kind==='ramp';if(c.tex==='gorilla'||c.hide||c.sw!=null)continue;
@@ -779,7 +828,7 @@ document.fonts?document.fonts.ready.then(allGates):allGates();
    const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;
    for(const ox of[-w,0,w])for(const oy of[-h,0,h]){g.save();g.translate(ox,oy);g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore()}}});
  cl.repeat.set(22,22);
- for(const M of MAPS){if(M.theme==='jungle'||M.theme==='ice')continue;
+ for(const M of MAPS){if(M.theme==='jungle'||M.theme==='ice'||M.theme==='sea')continue;
    for(let i=0;i<30;i++){const g=new THREE.SphereGeometry(1,22,16);const p=g.attributes.position;const ph=rnd()*9;const col=[];
      for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
        const f=.8+.2*Math.sin(x*3.1+ph)*Math.cos(z*2.7+ph)+.08*Math.sin(y*5+ph)+.05*Math.sin(x*9+z*7+ph);
@@ -1122,11 +1171,12 @@ function showCount(){const el=$('count');if(state!=='count'&&!(state==='run'&&ru
   el.firstChild.textContent=state==='count'?Math.ceil(cdT):'GO';el.lastChild.textContent=state==='count'?'Strafe left or right when you land':''}
 function toCheckpoint(){if(map.noCp||cp===0)restart();else spawnAt(cp)}
 const THEMES={sky:{zen:[.20,.42,.74],hor:[.79,.84,.89],low:[.60,.67,.76],cla:.75,fog:'#c9d6e2',near:9000,far:46000,sun:0xfff1dc,si:1.35,hs:0xcfe0ff,hg:0x5a626e,hi:.75,exp:.92},
+  sea:{zen:[.02,.10,.20],hor:[.05,.25,.38],low:[.02,.08,.14],cla:0,fog:'#0e3a55',near:1200,far:24000,sun:0x9fd8ff,si:1.1,hs:0x6fc0e8,hg:0x0a2030,hi:.9,exp:1.05},
   ice:{zen:[.55,.66,.78],hor:[.86,.90,.94],low:[.78,.83,.88],cla:.5,fog:'#dfe7ee',near:2500,far:30000,sun:0xf4f8ff,si:1.5,hs:0xe6f0ff,hg:0x7a8796,hi:.95,exp:.95,cave:{fog:'#1b2838',near:1500,far:16000,si:.35,hi:.55,exp:1.1}},
   jungle:{zen:[.46,.60,.56],hor:[.72,.80,.66],low:[.36,.44,.32],cla:.3,fog:'#8a9e80',near:3000,far:42000,sun:0xffe0a0,si:1.6,hs:0xd8f0c0,hg:0x2a3a1c,hi:.9,exp:.95}};
 function applyTheme(M){const T=THEMES[M.theme||'sky'];const u=skyMat.uniforms;u.zen.value.set(...T.zen);u.hor.value.set(...T.hor);u.low.value.set(...T.low);u.cla.value=T.cla;
-  scene.fog.color.copy(lin(T.fog));scene.fog.near=T.near;scene.fog.far=T.far;sunL.color.set(T.sun);sunL.intensity=T.si;hemiL.color.set(T.hs);hemiL.groundColor.set(T.hg);hemiL.intensity=T.hi;R.toneMappingExposure=T.exp;
-  for(const N of MAPS)if(N.jungle)N.jungle.visible=N===M;for(const N of MAPS)if(N.ice)N.ice.visible=N===M;jungleAmb(M.theme==='jungle')}
+  scene.fog.color.copy(lin(T.fog));scene.fog.near=T.near;scene.fog.far=T.far;sunL.color.set(T.sun);sunL.intensity=T.si;hemiL.color.set(T.hs);hemiL.groundColor.set(T.hg);hemiL.intensity=T.hi*.45;R.toneMappingExposure=T.exp;
+  for(const N of MAPS)if(N.jungle)N.jungle.visible=N===M;for(const N of MAPS)if(N.ice)N.ice.visible=N===M;for(const N of MAPS)if(N.sea)N.sea.visible=N===M;updEnv();jungleAmb(M.theme==='jungle')}
 function setMap(i){mi=i;map=MAPS[i];P.grav=map.grav||800;applyTheme(map);S.map=i;saveS();$('bcp').style.display=map.noCp?'none':'';restart();showBest()}
 function inBox(p,c){if(c.obb){const o=c.obb,dx=p.x-o.c.x,dz=p.z-o.c.z;return Math.abs(dx*o.F.x+dz*o.F.z)<o.hz&&Math.abs(dx*o.R.x+dz*o.R.z)<o.hx&&Math.abs(p.y-o.c.y)<o.hy}return p.x>=c.min.x&&p.x<=c.max.x&&p.y>=c.min.y&&p.y<=c.max.y&&p.z>=c.min.z&&p.z<=c.max.z}
 function flash(html,col){const el=$('split');el.innerHTML=html;el.style.color=col||'';el.style.opacity=1;clearTimeout(flash.t);flash.t=setTimeout(()=>el.style.opacity=0,2200)}
@@ -1163,7 +1213,7 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull();bestLine()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','Tier 2, the hardest. Narrow steep ramps under the sea: stepping-stone blades, rock arches to fly through, a slot under a ceiling, a long open jump, a climb and a portal finish.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
@@ -1214,7 +1264,7 @@ function openSettings(){openMenu(`<h1>Settings</h1>
   $('musv').oninput=e=>{setMusic(+e.target.value);$('musvv').textContent=Math.round(S.music*100)+'%'};
   for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();openSettings()};
   if($('gsens'))$('gsens').oninput=e=>{S.gsens=+e.target.value;$('gsensv').textContent=Math.round(S.gsens*100)+'%';saveS()};
-  for(const b of document.querySelectorAll('[data-gfx]'))b.onclick=()=>{S.gfx=b.dataset.gfx;saveS();pr=99;resize();openSettings()};
+  for(const b of document.querySelectorAll('[data-gfx]'))b.onclick=()=>{S.gfx=b.dataset.gfx;saveS();pr=99;resize();setShadows();openSettings()};
   for(const b of document.querySelectorAll('[data-g]'))b.onclick=()=>{S.gflip=b.dataset.g==='1';saveS();openSettings()};
   for(const b of document.querySelectorAll('[data-i]'))b.onclick=()=>{S.invert=b.dataset.i==='1';saveS();openSettings()};
   $('res').onclick=()=>{if(S.ctrl==='split'&&!gyroOn)enableGyro();closeMenu()};$('hlp').onclick=intro}
@@ -1222,10 +1272,15 @@ $('bset').onclick=openSettings;$('blb').onclick=()=>lbBoard(mi,'play');$('brs').
 for(const b of document.querySelectorAll('.b'))b.addEventListener('pointerdown',e=>e.stopPropagation());
 
 /* ---------- layout ---------- */
+// sun shadows around the player (off on the Fast graphics setting)
+function setShadows(){const on=S.gfx!=='fast';R.shadowMap.enabled=on;R.shadowMap.type=THREE.PCFSoftShadowMap;sunL.castShadow=on;
+  const sz=isTouch?1024:2048;if(sunL.shadow.mapSize.x!==sz){sunL.shadow.mapSize.set(sz,sz);if(sunL.shadow.map){sunL.shadow.map.dispose();sunL.shadow.map=null}}
+  const c=sunL.shadow.camera;c.left=c.bottom=-2600;c.right=c.top=2600;c.near=10;c.far=16000;c.updateProjectionMatrix();sunL.shadow.bias=-0.0004;sunL.shadow.normalBias=3;
+  scene.traverse(o=>{if(o.isMesh&&o!==sky&&o.material&&o.material.isMeshStandardMaterial&&!o.material.transparent){const big=o.geometry.type==='PlaneGeometry';o.castShadow=!big&&!o.isInstancedMesh||o.userData.cast;o.receiveShadow=true;o.material.needsUpdate=true}})}
 function resize(){const w=innerWidth,h=innerHeight;setRes();R.setSize(w,h,false);const a=w/h;
   const hf=a>1.9?115:a>1.5?108:100;cam.fov=2*Math.atan(Math.tan(hf*Math.PI/360)/a)*180/Math.PI;cam.aspect=a;cam.updateProjectionMatrix();
   $('rot').classList.toggle('hide',!(isTouch&&h>w))}
-addEventListener('resize',resize);resize();
+addEventListener('resize',resize);resize();setShadows();
 
 /* ---------- main loop ---------- */
 let acc=0,last=performance.now(),hudT=0,ftA=0,ftN=0,lastAdj=0;
@@ -1250,10 +1305,10 @@ function frame(now){requestAnimationFrame(frame);
   }else{readKeys();lookDX=lookDY=0}
   if(map.theme==='ice'){const T=THEMES.ice,C=T.cave,k=(pl.lastRamp>=0&&map.zoneOf[pl.lastRamp]>0)?1:0;iceK+=(k-iceK)*Math.min(1,dt*1.5);
     scene.fog.color.copy(lin(T.fog)).lerp(lin(C.fog),iceK);scene.fog.near=T.near+(C.near-T.near)*iceK;scene.fog.far=T.far+(C.far-T.far)*iceK;
-    sunL.intensity=T.si+(C.si-T.si)*iceK;{const u=skyMat.uniforms,cs=[.07,.1,.15];u.zen.value.set(...T.zen.map((v,j)=>v+(cs[j]-v)*iceK));u.hor.value.set(...T.hor.map((v,j)=>v+(cs[j]-v)*iceK));u.low.value.set(...T.low.map((v,j)=>v+(cs[j]-v)*iceK));u.cla.value=T.cla*(1-iceK)}hemiL.intensity=T.hi+(C.hi-T.hi)*iceK;R.toneMappingExposure=T.exp+(C.exp-T.exp)*iceK}
+    sunL.intensity=T.si+(C.si-T.si)*iceK;{const u=skyMat.uniforms,cs=[.07,.1,.15];u.zen.value.set(...T.zen.map((v,j)=>v+(cs[j]-v)*iceK));u.hor.value.set(...T.hor.map((v,j)=>v+(cs[j]-v)*iceK));u.low.value.set(...T.low.map((v,j)=>v+(cs[j]-v)*iceK));u.cla.value=T.cla*(1-iceK)}hemiL.intensity=(T.hi+(C.hi-T.hi)*iceK)*.45;R.toneMappingExposure=T.exp+(C.exp-T.exp)*iceK}
   const a=acc/P.dt;
   cam.position.set(prev.x+(pl.p.x-prev.x)*a,prev.y+(pl.p.y-prev.y)*a+P.eye,prev.z+(pl.p.z-prev.z)*a);
-  cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);skyMat.uniforms.t.value=now/1000;
+  cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);if(sunL.castShadow){sunL.target.position.copy(cam.position);sunL.position.copy(cam.position).addScaledVector(sunDir,8000)}skyMat.uniforms.t.value=now/1000;
   const hs=Math.hypot(pl.v.x,pl.v.z);
   if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.12,Math.max(0,sp-200)/2400*.12)*S.sfx*.7,ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
   if(S.ctrl==='easy'&&isTouch){const g=(hs-(frame.hs||hs))/Math.max(dt,.001);frame.hs=hs;frame.g=(frame.g||0)+(g-(frame.g||0))*Math.min(1,dt*6);
