@@ -708,7 +708,10 @@ for(const t of['pointerdown','pointermove','pointerup','pointercancel'])layer.ad
 document.addEventListener('gesturestart',e=>e.preventDefault());
 const KM={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',Space:'j',ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'};
 addEventListener('keydown',e=>{if(KM[e.code]){kb[KM[e.code]]=1;e.preventDefault()}if(e.repeat)return;
-  if(e.code==='KeyR')restart();if(e.code==='KeyT')toCheckpoint();if(e.code==='Escape')openSettings()});
+  if(e.code==='KeyR')restart();if(e.code==='KeyT')toCheckpoint();if(e.code==='Escape')openSettings();if(e.code==='KeyF')toggleFull()});
+// PC: F toggles full screen; losing the mouse lock (Esc) pauses into Settings
+function toggleFull(){const d=document.documentElement;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else if(d.requestFullscreen)d.requestFullscreen().then(()=>{if(!menuOpen)lock()}).catch(()=>{})}
+document.addEventListener('pointerlockchange',()=>{if(!isTouch&&!document.pointerLockElement&&!menuOpen&&state!=='done')openSettings()});
 addEventListener('keyup',e=>{if(KM[e.code])kb[KM[e.code]]=0});
 addEventListener('blur',()=>{for(const k in kb)kb[k]=0});
 const lock=()=>{try{const r=canvas.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}};
@@ -862,10 +865,10 @@ const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long
 function intro(){openMenu(`<h1>Surf</h1>
   <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
   ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>`:''}
-  <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'+(S.ctrl==='split'?'':' Slide your thumb across to switch.')}</div>
+  <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'+(S.ctrl==='split'||!isTouch?'':' Slide your thumb across to switch.')}</div>
   <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Tilt the phone left or right like a steering wheel to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
   <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div></div>
-  <button class="go" id="play">Play</button>${isTouch?'':'<p>Keys: WASD, Space, R restart, T checkpoint, Esc settings</p>'}`);
+  <button class="go" id="play">Play</button>${isTouch?'':'<p>Keys: WASD, mouse to look, hold Space to hop, R restart, T checkpoint, F full screen, Esc settings</p>'}`);
   for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();intro()};
   for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{setMap(+b.dataset.map);for(const o of document.querySelectorAll('[data-map]'))o.classList.toggle('sel',o===b)};
   $('play').onclick=()=>{if(S.ctrl==='split')enableGyro();closeMenu();if(!isTouch)lock()}}
