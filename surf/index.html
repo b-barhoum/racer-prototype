@@ -54,6 +54,9 @@ body.split #kw{left:calc(15% - 30px)}
 .maps button{border:2px solid transparent;background:rgba(255,255,255,.08);color:var(--ink);border-radius:10px;padding:12px 14px;text-align:left;font:600 15px "Barlow Semi Condensed",sans-serif;cursor:pointer;min-height:44px}
 .maps button.sel{border-color:var(--acc)}
 .maps b{display:block;font-size:21px;margin-bottom:2px}.maps span{color:var(--dim);font-weight:500}
+.lb{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 14px;margin:8px 0;text-align:left;font:500 15px "Barlow Semi Condensed",sans-serif}
+.lb h3{margin:0 0 4px;font-size:16px;color:var(--dim);font-weight:600}.lb ol{margin:0;padding-left:22px}.lb li{display:flex;justify-content:space-between;gap:12px}.lb li.me{color:var(--acc)}.lb .e{color:var(--dim)}
+#nm{width:100%;max-width:280px;font:600 20px "Barlow Semi Condensed",sans-serif;padding:10px 12px;border-radius:10px;border:2px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:var(--ink);text-align:center;margin:8px 0 12px}
 #unused{position:fixed;z-index:5;right:calc(max(14px,env(safe-area-inset-right)) + 10px);top:42%;width:48px;height:48px;border-radius:50%;padding:0}
 .touchonly{display:none}
 body.touch .touchonly{display:grid}
@@ -369,12 +372,28 @@ if(isTouch)document.body.classList.add('touch');
 
 /* ---------- settings ---------- */
 const store={get(k,d){try{const v=localStorage.getItem('surfproto.'+k);return v==null?d:JSON.parse(v)}catch(_){return d}},set(k,v){try{localStorage.setItem('surfproto.'+k,JSON.stringify(v))}catch(_){}}};
-const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1,gflip:false,gfx:'auto'},store.get('settings',{}));
+const S=Object.assign({sens:1,invert:false,mouse:1,music:0.6,map:0,ctrl:'classic',gsens:1,gflip:false,gfx:'auto',sfx:.5},store.get('settings',{}));
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
 const BEST_KEYS=['best','best_long','best_jungle'];
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
+/* ---------- player name + top 5 leaderboard per map ----------
+   Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
+   it is also shared online so everyone sees the same top 5. */
+const LB={url:'',key:''};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lbLocal=i=>store.get('lb_'+i,[]);
+function top5(list){const by={};for(const e of list){const k=e.n.toLowerCase();if(!by[k]||e.t<by[k].t)by[k]=e}return Object.values(by).sort((a,b)=>a.t-b.t).slice(0,5)}
+const lbCache={};
+async function lbFetch(i){if(!LB.url)return top5(lbLocal(i));
+  try{const r=await fetch(`${LB.url}/rest/v1/scores?select=name,t&map=eq.${i}&order=t.asc&limit=100`,{headers:{apikey:LB.key,Authorization:'Bearer '+LB.key}});
+    const rows=await r.json();lbCache[i]=top5(rows.map(x=>({n:x.name,t:+x.t})).concat(lbLocal(i)));return lbCache[i]}catch(_){return top5(lbLocal(i))}}
+function lbSubmit(i,t){const n=S.name||'Player';const l=lbLocal(i);l.push({n,t});store.set('lb_'+i,top5(l));
+  if(LB.url)fetch(`${LB.url}/rest/v1/scores`,{method:'POST',headers:{apikey:LB.key,Authorization:'Bearer '+LB.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({map:i,name:n,t:+t.toFixed(3)})}).catch(()=>{})}
+function lbHtml(i,list){const me=(S.name||'').toLowerCase();
+  return `<h3>Top 5 · ${esc(MAPS[i].name)}${LB.url?'':' (this device)'}</h3>`+(list.length?`<ol>${list.map(e=>`<li class="${e.n.toLowerCase()===me?'me':''}"><span>${esc(e.n)}</span><b>${fmt(e.t)}</b></li>`).join('')}</ol>`:'<div class="e">No times yet. Be the first.</div>')}
+function lbShow(el,i){if(!el)return;el.innerHTML=lbHtml(i,top5(lbLocal(i)).concat([]));lbFetch(i).then(l=>{if(el.isConnected)el.innerHTML=lbHtml(i,l)})}
 
 /* ---------- renderer & world ---------- */
 const canvas=$('c');
@@ -814,8 +833,8 @@ function jungleAmb(on){ambOn=on;if(!ac)return;
     const g=A.createGain();g.gain.value=0;src.connect(bp);bp.connect(trem);trem.connect(g);g.connect(A.destination);src.start();lfo.start();
     amb={g,iv:setInterval(()=>{if(!ambOn||menuOpen||Math.random()<.89)return;const t=A.currentTime+Math.random()*.3,f=1800+Math.random()*1800,n=2+Math.floor(Math.random()*4);
       for(let k=0;k<n;k++){const o=A.createOscillator(),og=A.createGain();o.type='sine';const t0=t+k*.13;o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(f*1.5,t0+.07);
-        og.gain.setValueAtTime(.0001,t0);og.gain.exponentialRampToValueAtTime(.05,t0+.01);og.gain.exponentialRampToValueAtTime(.0001,t0+.1);o.connect(og);og.connect(A.destination);o.start(t0);o.stop(t0+.12)}},900)}}
-  amb.g.gain.setTargetAtTime(on?.05:0,ac.currentTime,.3)}
+        og.gain.setValueAtTime(.0001,t0);og.gain.exponentialRampToValueAtTime(Math.max(.0002,.014*S.sfx*2),t0+.01);og.gain.exponentialRampToValueAtTime(.0001,t0+.1);o.connect(og);og.connect(A.destination);o.start(t0);o.stop(t0+.12)}},900)}}
+  amb.g.gain.setTargetAtTime(on?Math.max(.0001,.016*S.sfx*2):0,ac.currentTime,.3)}
 function setMusic(v){S.music=v;saveS();if(mus)mus.out.gain.setTargetAtTime(v*.55,ac.currentTime,.05)}
 document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend();else if(!menuOpen||mus)ac.resume()});
 
@@ -848,7 +867,7 @@ function logic(){
       const bs=best&&best.splits[cp-1];const diff=bs!=null?runTime-bs:null;
       const ds=diff==null?'':`<small style="color:${diff<=0?'var(--ok)':'var(--bad)'}">${diff<=0?'−':'+'}${Math.abs(diff).toFixed(2)} vs best</small>`;
       if(nx.finish){state='done';chime(880,.9,.22);setTimeout(()=>chime(1318,.9,.18),140);
-        const pb=!best||runTime<best.t;if(pb){bests[mi]={t:runTime,splits:splits.slice()};store.set(BEST_KEYS[mi],bests[mi])}showBest();
+        const pb=!best||runTime<best.t;lbSubmit(mi,runTime);if(pb){bests[mi]={t:runTime,splits:splits.slice()};store.set(BEST_KEYS[mi],bests[mi])}showBest();
         flash(`${fmt(runTime)}${ds}`,pb?'var(--ok)':'');setTimeout(()=>finishCard(runTime,pb),900)}
       else{chime(660,.5);flash(`${nx.name}  ${fmt(runTime)}${ds}`)}
       updStage()}
@@ -866,20 +885,27 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull()}
 const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.'];
-function intro(){openMenu(`<h1>Surf</h1>
+function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
+  <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
+  const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
+  $('nmok').onclick=ok;f.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')ok()};f.onkeyup=e=>e.stopPropagation();setTimeout(()=>f.focus(),50)}
+function intro(){if(!S.name)return askName(intro);openMenu(`<h1>Surf</h1>
   <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
   ${isTouch?`<div class="row" style="justify-content:center"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>`:''}
   <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'+(S.ctrl==='split'||!isTouch?'':' Slide your thumb across to switch.')}</div>
   <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Tilt the phone left or right like a steering wheel to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
   <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div></div>
+  <div class="lb" id="lbI"></div><p style="margin:2px 0 8px">Playing as <b>${esc(S.name)}</b> · <a href="#" id="chName" style="color:var(--acc)">change</a></p>
   <button class="go" id="play">Play</button>${isTouch?'':'<p>Keys: WASD, mouse to look, hold Space to hop, R restart, T checkpoint, F full screen, Esc settings</p>'}`);
   for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();intro()};
-  for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{setMap(+b.dataset.map);for(const o of document.querySelectorAll('[data-map]'))o.classList.toggle('sel',o===b)};
+  for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{setMap(+b.dataset.map);for(const o of document.querySelectorAll('[data-map]'))o.classList.toggle('sel',o===b);lbShow($('lbI'),mi)};
+  lbShow($('lbI'),mi);$('chName').onclick=e=>{e.preventDefault();askName(intro)};
   $('play').onclick=()=>{if(S.ctrl==='split')enableGyro();closeMenu();if(!isTouch)lock()}}
 function finishCard(t,pb){const b=bests[mi];openMenu(`<h1>${pb?'New best time':'Finished'}</h1><div id="result">${fmt(t)}</div>
   <p>${b?'Your best on '+map.name+': '+fmt(b.t):''}</p>${splits.length>1?'<p>'+splits.map((s,i)=>'Stage '+(i+1)+': '+fmt(s-(i?splits[i-1]:0))).join(' · ')+'</p>':''}
+  <div class="lb" id="lbF"></div>
   <button class="go" id="again">Run again</button> <button class="go" id="other" style="background:rgba(255,255,255,.12);color:var(--ink)">Change map</button>`);
-  $('again').onclick=()=>{restart();closeMenu()};$('other').onclick=intro}
+  $('again').onclick=()=>{restart();closeMenu()};$('other').onclick=intro;lbShow($('lbF'),mi)}
 function openSettings(){openMenu(`<h1>Settings</h1>
   ${isTouch?`<div class="row"><span>Controls</span><div class="seg"><button data-c="classic" class="${S.ctrl==='classic'?'sel':''}">Classic</button><button data-c="split" class="${S.ctrl==='split'?'sel':''}">Split + motion</button><button data-c="easy" class="${S.ctrl==='easy'?'sel':''}">Easy</button><button data-c="thumb" class="${S.ctrl==='thumb'?'sel':''}">One thumb</button></div></div>
   <p style="text-align:left;font-size:14px;margin:0 0 6px">${S.ctrl==='split'?'A bottom left, D bottom right. Tilt the phone like a steering wheel to turn, tip it to look up or down. Touch anywhere else to hop or fine-tune by dragging.':S.ctrl==='easy'?'No A or D. Just drag to steer: the game holds you on the ramp and strafes for you in the direction you turn. The bar above the timer goes green while you are gaining speed.':S.ctrl==='thumb'?'One finger does it all: hold the left half of the screen to lean left (A) or the right half to lean right (D), and drag that same finger to steer.':'A and D bottom left. Drag anywhere else to turn and hold to hop.'}</p>
@@ -889,10 +915,12 @@ function openSettings(){openMenu(`<h1>Settings</h1>
   <div class="row"><span>${S.ctrl==='split'&&isTouch?'Drag speed':'Look speed'}</span><input type="range" id="sens" min="0.3" max="2" step="0.05" value="${S.sens}"><b id="sensv">${Math.round(S.sens*100)}%</b></div>
   ${isTouch?'':`<div class="row"><span>Mouse speed</span><input type="range" id="mouse" min="0.2" max="3" step="0.05" value="${S.mouse}"><b id="mousev">${Math.round(S.mouse*100)}%</b></div>`}
   <div class="row"><span>Music</span><input type="range" id="musv" min="0" max="1" step="0.05" value="${S.music}"><b id="musvv">${Math.round(S.music*100)}%</b></div>
+  <div class="row"><span>Wind and jungle sounds</span><input type="range" id="sfxv" min="0" max="1" step="0.05" value="${S.sfx}"><b id="sfxvv">${Math.round(S.sfx*100)}%</b></div>
   <div class="row"><span>Invert up and down</span><div class="seg"><button data-i="0" class="${!S.invert?'sel':''}">Off</button><button data-i="1" class="${S.invert?'sel':''}">On</button></div></div>
   <button class="go" id="res">Resume</button> <button class="go" id="hlp" style="background:rgba(255,255,255,.12);color:var(--ink)">Maps and help</button>`);
   $('sens').oninput=e=>{S.sens=+e.target.value;$('sensv').textContent=Math.round(S.sens*100)+'%';saveS()};
   if($('mouse'))$('mouse').oninput=e=>{S.mouse=+e.target.value;$('mousev').textContent=Math.round(S.mouse*100)+'%';saveS()};
+  $('sfxv').oninput=e=>{S.sfx=+e.target.value;saveS();$('sfxvv').textContent=Math.round(S.sfx*100)+'%';jungleAmb(ambOn)};
   $('musv').oninput=e=>{setMusic(+e.target.value);$('musvv').textContent=Math.round(S.music*100)+'%'};
   for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();openSettings()};
   if($('gsens'))$('gsens').oninput=e=>{S.gsens=+e.target.value;$('gsensv').textContent=Math.round(S.gsens*100)+'%';saveS()};
@@ -934,14 +962,14 @@ function frame(now){requestAnimationFrame(frame);
   cam.position.set(prev.x+(pl.p.x-prev.x)*a,prev.y+(pl.p.y-prev.y)*a+P.eye,prev.z+(pl.p.z-prev.z)*a);
   cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);skyMat.uniforms.t.value=now/1000;
   const hs=Math.hypot(pl.v.x,pl.v.z);
-  if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.45,Math.max(0,sp-200)/2400*.45),ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
+  if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.12,Math.max(0,sp-200)/2400*.12)*S.sfx*2,ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
   if(S.ctrl==='easy'&&isTouch){const g=(hs-(frame.hs||hs))/Math.max(dt,.001);frame.hs=hs;frame.g=(frame.g||0)+(g-(frame.g||0))*Math.min(1,dt*6);
     const f=Math.max(-1,Math.min(1,frame.g/500)),el=$('sync').firstChild;el.style.left=f<0?(50+f*50)+'%':'50%';el.style.right=f<0?'50%':(50-f*50)+'%';el.style.background=f<0?'#ff6b5a':'#53e08a'}
   hudT+=dt;if(hudT>0.05){hudT=0;$('spd').textContent=Math.round(hs);$('time').textContent=fmt(state==='count'?0:runTime)}
   R.clear();R.render(scene,cam);
 }
 applyCtrl();setMap(mi);intro();requestAnimationFrame(frame);
-window.__surf={scene,cam,get pl(){return pl},get state(){return state},get map(){return map},setLook(y,p){yaw=y;pitch=p},restart,spawnAt,setMap};
+window.__surf={scene,cam,get pl(){return pl},get state(){return state},get map(){return map},setLook(y,p){yaw=y;pitch=p},restart,spawnAt,setMap,S,lbSubmit,intro,finishCard};
 }
 </script>
 </body>
