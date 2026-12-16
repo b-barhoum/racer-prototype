@@ -113,7 +113,8 @@ body.easy #keys,body.thumb #keys{display:none!important}
 <script id="phys">
 /* ---------- Surf movement + map (no three.js here, so it can be tested on its own) ---------- */
 const SURF=(()=>{
-const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:45,friction:5.2,stopspeed:80,jump:301.993,maxvel:3500,r:16,eye:48,dt:0.01,stepLen:6,dimAt:2000,dimK:0.8};
+// CS:GO surf server values (Bilal plays KZG OCE): 128 tick, sv_airaccelerate 150, sv_accelerate 10, sv_friction 4, sv_gravity 800, sv_maxvelocity 4500, 30 air wishspeed cap. dimK 1 = no slowdown at high speed.
+const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:30,friction:4,stopspeed:80,jump:301.993,maxvel:4500,r:16,eye:48,dt:1/128,stepLen:6,dimAt:2000,dimK:1};
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
 const norm=a=>{const l=Math.hypot(a.x,a.y,a.z);return{x:a.x/l,y:a.y/l,z:a.z/l}};
 
@@ -408,18 +409,89 @@ function buildMap4(OX){
   // falling: below the lower of the next few ramps or the platform of the stage you are in
   const killY=(cp,pl)=>{const st=pl.lastRamp>=0?ramps[pl.lastRamp].stage:0;let y=Math.min(plats[st],cp>0?plats[cp-1]:1e9)-900;
     for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+4);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
-  return{name:'Surf_adrenaline',cols,cps,deco,ramps,nst:ST.length,lowest:top,ox:OX,killY,dropH:1400};
+  return{name:'Surf_adrenaline',cols,cps,deco,ramps,nst:ST.length,lowest:top,ox:OX,killY};
 }
-function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||1100;
+/* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
+var ICE_TUNE;
+function buildMap5(OX){
+  const cols=[],deco=[],cps=[],ramps=[],vis=[],zones=[];
+  const RH=760,D=Math.PI/180;
+  const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
+  const T=Object.assign({k:1,yc:.42},ICE_TUNE||{});
+  const frame=(x,z,ridgeY,len,drop,h,RW)=>{const a=Math.atan2(drop,len),F=fw(h),Rr=rt(h);
+    const uz={x:F.x*Math.cos(a),y:-Math.sin(a),z:F.z*Math.cos(a)},ux={x:Rr.x,y:0,z:Rr.z},uy=norm(cross(ux,uz));
+    return{o:{x:x-uy.x*RH,y:ridgeY-uy.y*RH,z:z-uy.z*RH},ux,uy,uz,L:Math.hypot(len,drop)}};
+  // one straight ramp prism; roof:[from,to] adds an ice-tunnel ceiling over that share of it
+  const seg=(x,z,ridgeY,len,drop,h,RW,info,roof)=>{const f=frame(x,z,ridgeY,len,drop,h,RW);
+    const c=prism(f.o,f.ux,f.uy,f.uz,[[-RW,0],[RW,0],[0,RH]],f.L,Object.assign({kind:'ramp',H:RH,ri:ramps.length,lowY:ridgeY-drop-RH},info));
+    cols.push(c);ramps.push(c);
+    if(roof){const a0=roof[0]*f.L,L=(roof[1]-roof[0])*f.L,o={x:f.o.x+f.uz.x*a0,y:f.o.y+f.uz.y*a0,z:f.o.z+f.uz.z*a0},yc=RH*T.yc,W=RW+700;
+      // what you hit is 60 units lower than the rock you see, so the camera never ends up inside the rock
+      cols.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc],[W,yc],[W,yc+900],[-W,yc+900]],L,{kind:'roof',hide:1}));
+      vis.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc+60],[W,yc+60],[W,yc+900],[-W,yc+900]],L,{kind:'roof'}));
+      for(const sd of[-1,1])vis.push(prism(o,f.ux,f.uy,f.uz,[[sd<0?-W:RW+40,-900],[sd<0?-RW-40:W,-900],[sd<0?-RW-40:W,yc+100],[sd<0?-W:RW+40,yc+100]],L,{kind:'roof'}));
+      c.low=1}
+    return c};
+  // a piece is a ramp, straight or bending (turn spread over n overlapping segments so the joins stay smooth)
+  let h=0,E=null;const pieces=[];
+  const piece=(q)=>{const n=q.n||1,sl=q.len/n,sd=q.drop/n;let bx,bz,by;
+    if(!E){bx=q.x;bz=q.z;by=q.y}else{const F=fw(h),Rr=rt(h);bx=E.x+F.x*q.gap+Rr.x*q.side;bz=E.z+F.z*q.gap+Rr.z*q.side;by=E.y-q.dy}
+    const first=ramps.length;
+    for(let i=0;i<n;i++){const dt=(q.turn||0)/n*D;let ov=0;
+      if(i){const Fp=fw(h);h+=dt;ov=q.rw*Math.abs(Math.sin(dt))+90;bx=E.x-Fp.x*ov;bz=E.z-Fp.z*ov;by=E.y+ov*sd/sl-(q.rw*Math.abs(Math.sin(dt))*sd/sl+15)}  // start back along the old ridge so the new piece's end cap stays hidden inside the old one
+      else h+=(q.pre||0)*D;
+      const roof=!q.roof?null:n===1?q.roof:((i+.5)/n>=q.roof[0]&&(i+.5)/n<=q.roof[1])?[0,1]:null;
+      seg(bx,bz,by,sl+ov,sd*(sl+ov)/sl,h,q.rw,{stage:0,cont:i>0?1:0,ice:q.ridge?2:1},roof);
+      E={x:bx+fw(h).x*(sl+ov),y:by-sd*(sl+ov)/sl,z:bz+fw(h).z*(sl+ov)}}
+    if(q.zone)zones.push([first,ramps.length-1,q.zone]);
+    pieces.push({first,last:ramps.length-1,h,E:Object.assign({},E),q})};
+  const k=T.k;
+  const top0=14000;
+  const P0=[
+    // outside: a long bend along a cliff, then a drop far down onto a short ramp
+    {x:OX+380,z:-520,y:top0-170,len:9000,drop:1900,rw:520,turn:-70,n:9,cliff:1},
+    {gap:500*k,side:1500,dy:1500,len:3200,drop:700,rw:480,cliff:1},
+    {gap:-700,side:-1400,dy:260,len:5200,drop:1000,rw:500,turn:45,n:5,cliff:1},
+    // into the cave: a long tunnel, ride low
+    {gap:-900,side:1400,dy:260,len:6400,drop:1200,rw:500,roof:[.25,1],zone:1},
+    // steep drop between rock pillars onto a short ramp
+    {gap:700*k,side:-1300,dy:1900,len:3000,drop:700,rw:470,zone:1,pillars:1},
+    // long straight ramp that runs into a narrow tunnel
+    {gap:-700,side:1400,dy:300,len:6200,drop:1100,rw:470,roof:[.5,1],zone:1},
+    // bend along the cave wall, then the thin ice ridge
+    {gap:-800,side:-1400,dy:260,len:5200,drop:1000,rw:480,turn:-55,n:6,zone:1},
+    {gap:300*k,side:1100,dy:600,len:4600,drop:900,rw:270,ridge:1,zone:2},
+    // icicle cavern: quick left/right switches with drops
+    {gap:500*k,side:-1500,dy:900,len:3600,drop:700,rw:500,pre:22,zone:2},
+    {gap:400*k,side:1500,dy:900,len:3600,drop:700,rw:500,pre:-44,zone:2},
+    {gap:400*k,side:-1500,dy:900,len:3800,drop:750,rw:500,pre:40,zone:2},
+    // last ramp and the final drop to the end
+    {gap:-700,side:1400,dy:300,len:5600,drop:1100,rw:480,pre:-18,turn:30,n:4,zone:2},
+  ];
+  P0.forEach(piece);
+  const zoneOf=new Array(ramps.length).fill(0);for(const[a,b,z]of zones)for(let i=a;i<=b;i++)zoneOf[i]=z;
+  // start deck
+  {const c=prism({x:OX-450,y:top0-160,z:0},{x:1,y:0,z:0},{x:0,y:1,z:0},{x:0,y:0,z:-1},[[0,0],[900,0],[900,160],[0,160]],450,{kind:'box',tex:'wood'});cols.push(c)}
+  cps.push({name:'Start',min:{x:OX-450,y:top0,z:-450},max:{x:OX+450,y:top0+400,z:0},spawn:{x:OX,y:top0+P.r+1,z:-330},yaw:0,stage:0});
+  deco.push({gate:true,x:OX,y:top0,z:-450,label:'FROSTBITE',stage:-1,yaw:0,span:900});
+  // end zone: drop off the last ramp onto a rocky landing with glowing beams
+  const F=fw(h),Rr=rt(h),ft=E.y-1700,fl=1500,fw2=2200,fc={x:E.x+F.x*(900+fl),z:E.z+F.z*(900+fl)};
+  {const c=prism({x:fc.x-F.x*fl-Rr.x*fw2,y:ft-300,z:fc.z-F.z*fl-Rr.z*fw2},{x:Rr.x,y:0,z:Rr.z},{x:0,y:1,z:0},{x:F.x,y:0,z:F.z},[[0,0],[fw2*2,0],[fw2*2,300],[0,300]],fl*2,{kind:'box',tex:'finish'});cols.push(c)}
+  cps.push({name:'Finish',finish:true,stage:1,yaw:h,spawn:{x:fc.x,y:ft+P.r+1,z:fc.z},obb:{c:{x:fc.x,y:ft+300,z:fc.z},F,R:Rr,hx:fw2,hz:fl,hy:320},min:{x:0,y:0,z:0},max:{x:0,y:0,z:0}});
+  const goal={x:fc.x,y:ft,z:fc.z};
+  const killY=(cp,pl)=>{let y=ft-900;for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+8);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
+  return{name:'Frostbite',theme:'ice',cols,cps,deco,ramps,vis,pieces,zoneOf,nst:1,lowest:ft,ox:OX,noCp:true,killY,goal,finishBeams:{c:fc,y:ft,F,R:Rr,hx:fw2,hz:fl}};
+}
+function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||110;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
-return{P,buildMap,buildMap2,buildMap3,buildMap4,newPlayer,tick,query,prism,dropSpawn};
+return{P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,newPlayer,tick,query,prism,dropSpawn};
 })();
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-const {P,buildMap,buildMap2,buildMap3,buildMap4,newPlayer,tick,dropSpawn}=SURF;
+const {P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,newPlayer,tick,dropSpawn}=SURF;
 const $=id=>document.getElementById(id);
 const isTouch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 if(isTouch)document.body.classList.add('touch');
@@ -431,7 +503,7 @@ S.ctrl='classic'; // only Classic controls now (Split + motion, Easy and One thu
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
-const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline'];
+const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite'];
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 /* ---------- player name + top 5 leaderboard per map ----------
    Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
@@ -462,7 +534,10 @@ function lbSubmit(i,t){const n=S.name||'Player';const l=lbLocal(i);l.push({n,t})
   if(LB.url){const e={map:i,name:n,t:+t.toFixed(3)};lbSend(e).then(()=>{LB.ok=true;lbCache[i]=null;bestLine()}).catch(()=>{const q=store.get('lb_pend',[]);q.push(e);store.set('lb_pend',q)})}}
 function lbHtml(i,list){const me=(S.name||'').toLowerCase();
   return `<h3>Top 5 · ${esc(MAPS[i].name)}${LB.ok===false||!LB.url?' (this device only)':''}</h3>`+(list.length?`<ol>${list.map(e=>`<li class="${e.n.toLowerCase()===me?'me':''}"><span>${esc(e.n)}</span><b>${fmt(e.t)}</b></li>`).join('')}</ol>`:'<div class="e">No times yet. Be the first.</div>')}
-function lbShow(el,i){if(!el)return;el.innerHTML=lbHtml(i,top5(lbLocal(i)).concat([]));lbFetch(i).then(l=>{if(el.isConnected)el.innerHTML=lbHtml(i,l)})}
+// keep open boards and the time-to-beat line fresh, so a friend's new best shows up without reopening anything
+setInterval(()=>{if(document.hidden)return;const b=$('lbB');if(b&&b.isConnected&&lbBoard.cur!=null)lbBoard.fill(lbBoard.cur);
+  for(const id of['lbI','lbF']){const el=$(id);if(el&&el.isConnected&&el.dataset.m)lbShow(el,+el.dataset.m)}if(!menuOpen)bestLine()},15000);
+function lbShow(el,i){el.dataset.m=i;if(!el)return;el.innerHTML=lbHtml(i,top5(lbLocal(i)).concat([]));lbFetch(i).then(l=>{if(el.isConnected)el.innerHTML=lbHtml(i,l)})}
 
 /* ---------- renderer & world ---------- */
 const canvas=$('c');
@@ -481,7 +556,7 @@ const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 const HOR='#c9d6e2';
 scene.fog=new THREE.Fog(lin(HOR),9000,46000);
 
-const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000),buildMap4(-200000)];
+const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000),buildMap4(-200000),buildMap5(-420000)];
 let mi=Math.min(MAPS.length-1,Math.max(0,S.map|0)),map=MAPS[mi];
 const sunDir=new THREE.Vector3(-0.45,0.55,-0.7).normalize();
 
@@ -555,10 +630,72 @@ function prismGeo(c,ramp){
       tri(W(q[0][0],q[0][1],w),W(q[1][0],q[1][1],w),W(q[2][0],q[2][1],w),t(q[0]),t(q[1]),t(q[2]),n)}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));return g}
+/* ---------- Frostbite: icy ramps, snowfield, pines and cliffs outside, dark ice caves with icicles inside, glowing end ---------- */
+function buildIce(M){
+  let seed=23;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const G=new THREE.Group();scene.add(G);
+  // icy ramp: pale blue-white, glossy, dark trim at the ridge and the bottom edge (canvas top = ridge)
+  const iceT=cv(1024,512,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#1d2a38');gr.addColorStop(.035,'#1d2a38');gr.addColorStop(.05,'#eef6fb');gr.addColorStop(.45,'#cfe4f1');gr.addColorStop(.93,'#9fc3dc');gr.addColorStop(.965,'#1d2a38');gr.addColorStop(1,'#1d2a38');
+    g.fillStyle=gr;g.fillRect(0,0,w,h);
+    for(let i=0;i<220;i++){const y=h*.06+rnd()*h*.88;g.strokeStyle=`rgba(255,255,255,${.08+rnd()*.18})`;g.lineWidth=1+rnd()*2;g.beginPath();const x=rnd()*w;g.moveTo(x,y);g.lineTo(x+60+rnd()*260,y+(rnd()-.5)*30);g.stroke()}
+    for(let i=0;i<70;i++){g.strokeStyle=`rgba(70,110,140,${.12+rnd()*.15})`;g.lineWidth=1;g.beginPath();let x=rnd()*w,y=h*.1+rnd()*h*.8;g.moveTo(x,y);for(let k=0;k<5;k++){x+=10+rnd()*40;y+=(rnd()-.5)*40;g.lineTo(x,y)}g.stroke()}
+    noise(g,w,h,10)});
+  M.rampMat=new THREE.MeshStandardMaterial({map:iceT,roughness:.18,metalness:.05,envMapIntensity:1});
+  const woodT=cv(512,512,(g,w,h)=>{g.fillStyle='#5a4130';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=64){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,y,w,4);for(let i=0;i<30;i++){g.fillStyle=`rgba(${rnd()<.5?30:150},${rnd()<.5?20:110},60,.2)`;g.fillRect(0,y+4+rnd()*58,w,1+rnd()*2)}}
+    g.fillStyle='rgba(240,248,255,.55)';for(let i=0;i<40;i++){g.beginPath();g.ellipse(rnd()*w,rnd()*h,10+rnd()*40,3+rnd()*8,0,0,7);g.fill()}noise(g,w,h,16)});
+  M.platMat=new THREE.MeshStandardMaterial({map:woodT,roughness:.85});
+  const caveT=cv(512,512,(g,w,h)=>{g.fillStyle='#2b3746';g.fillRect(0,0,w,h);for(let i=0;i<260;i++){g.fillStyle=rnd()<.5?`rgba(120,150,180,${.08+rnd()*.15})`:`rgba(5,10,20,${.15+rnd()*.3})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,8+rnd()*50,4+rnd()*20,rnd()*3,0,7);g.fill()}noise(g,w,h,22)});
+  const caveMat=new THREE.MeshStandardMaterial({map:caveT,roughness:.95,color:0xb8c8d8});
+  for(const c of M.vis)G.add(new THREE.Mesh(prismGeo(c,false),caveMat));
+  // helpers along the route
+  const R=M.ramps,zo=M.zoneOf;const pt=(r,a,lat,up)=>({x:r.o.x+r.uy.x*r.H+r.uz.x*r.L*a+r.ux.x*lat,y:r.o.y+r.uy.y*r.H+r.uz.y*r.L*a+(up||0),z:r.o.z+r.uy.z*r.H+r.uz.z*r.L*a+r.ux.z*lat});
+  const groundY=M.lowest-2600;
+  // snowfield far below
+  const snowT=cv(512,512,(g,w,h)=>{g.fillStyle='#e9eff5';g.fillRect(0,0,w,h);for(let i=0;i<300;i++){g.fillStyle=`rgba(150,170,195,${.05+rnd()*.12})`;g.beginPath();g.ellipse(rnd()*w,rnd()*h,20+rnd()*90,6+rnd()*30,rnd()*3,0,7);g.fill()}noise(g,w,h,8)});
+  snowT.repeat.set(60,60);
+  const xs=R.map(r=>r.bc.x),zs=R.map(r=>r.bc.z),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
+  const snow=new THREE.Mesh(new THREE.PlaneGeometry(240000,240000),new THREE.MeshStandardMaterial({map:snowT,roughness:1}));snow.rotation.x=-Math.PI/2;snow.position.set(cx,groundY,cz);G.add(snow);
+  // rock geometry shared by cliffs and cave walls (instanced)
+  const rg=new THREE.IcosahedronGeometry(1,2);{const p=rg.attributes.position;for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j),f=.82+.18*Math.sin(x*4.1+1)*Math.cos(z*3.7)+.1*Math.sin(y*6.3);p.setXYZ(j,x*f,y*f,z*f)}rg.computeVertexNormals()}
+  const rockMat=new THREE.MeshStandardMaterial({color:0x6c7580,roughness:.95,flatShading:true});
+  const caveRockMat=new THREE.MeshStandardMaterial({color:0x34404e,roughness:.95,flatShading:true});
+  const outR=[],inR=[],ice=[];const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
+  // scenery has no collision, so keep every rock clear of all ramps and the air between them
+  const segs=R.map(r=>({a:pt(r,0,0),b:pt(r,1,0)}));for(let i=0;i+1<R.length;i++)segs.push({a:pt(R[i],1,0),b:pt(R[i+1],0,0)});
+  segs.push({a:pt(R[R.length-1],1,0),b:{x:M.finishBeams.c.x,y:M.finishBeams.y,z:M.finishBeams.c.z}});
+  const clear=(x,y,z,rad)=>{for(const g of segs){const dx=g.b.x-g.a.x,dy=g.b.y-g.a.y,dz=g.b.z-g.a.z,L2=dx*dx+dy*dy+dz*dz;let t=((x-g.a.x)*dx+(y-g.a.y)*dy+(z-g.a.z)*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const ex=x-g.a.x-dx*t,ey=y-g.a.y-dy*t,ez=z-g.a.z-dz*t;if(ex*ex+ey*ey+ez*ez<(rad+1500)**2)return false}return true};
+  const put=(arr,x,y,z,sx,sy,sz)=>{if(clear(x,y,z,Math.max(sx,sy,sz)))arr.push([x,y,z,sx,sy,sz,rnd()*6])};
+  R.forEach((r,i)=>{if(i%2)return;const z=zo[i];
+    for(const sd of[-1,1]){const lat=sd*(2600+rnd()*1600);
+      if(z===0){if(sd>0||rnd()<.5){const p=pt(r,.5,lat*1.3);const top=p.y+600+rnd()*2200;for(let y=groundY;y<top;y+=2200){const w=2300+rnd()*1400;put(outR,p.x+(rnd()-.5)*900,y+1100,p.z+(rnd()-.5)*900,w,1700+rnd()*600,w*(.8+rnd()*.4))}}}
+      else{const p=pt(r,.5,lat);for(const dy of[-2600,-600,1400])put(inR,p.x+(rnd()-.5)*600,p.y+dy,p.z+(rnd()-.5)*600,2000+rnd()*800,1500+rnd()*500,2200+rnd()*800)}}
+    if(z>0){const p=pt(r,.5,(rnd()-.5)*1200);const y=p.y+2600+rnd()*800;put(inR,p.x,y,p.z,3200+rnd()*900,900+rnd()*500,2600+rnd()*900);
+      for(let k=0;k<10;k++){const lat=(rnd()-.5)*5200,a=rnd();if(Math.abs(lat)<900)continue;const pp=pt(r,a,lat);if(clear(pp.x,y-1000,pp.z,600))ice.push([pp.x,y-700-rnd()*500,pp.z,40+rnd()*60,500+rnd()*900])}}});
+  // pillars beside the drop into the cave
+  for(const pc of M.pieces)if(pc.q.pillars){const r=R[pc.first];for(const sd of[-1,1])for(const a of[.05,.55]){const p=pt(r,a,sd*(r.ed[0].len*.95+500));put(inR,p.x,p.y-200,p.z,420,3600,420)}}
+  const inst=(arr,mat)=>{const im=new THREE.InstancedMesh(rg,mat,arr.length);arr.forEach((a,i)=>{e.set(0,a[6],0);q.setFromEuler(e);m4.compose(new THREE.Vector3(a[0],a[1],a[2]),q,new THREE.Vector3(a[3],a[4],a[5]));im.setMatrixAt(i,m4)});G.add(im)};
+  inst(outR,rockMat);inst(inR,caveRockMat);
+  // icicles
+  {const cg=new THREE.ConeGeometry(1,1,6);cg.rotateX(Math.PI);cg.translate(0,-.5,0);const im=new THREE.InstancedMesh(cg,new THREE.MeshStandardMaterial({color:0xcfe9ff,roughness:.15,emissive:0x2a4a66,emissiveIntensity:.6}),ice.length);
+   ice.forEach((a,i)=>{m4.compose(new THREE.Vector3(a[0],a[1]+a[4],a[2]),new THREE.Quaternion(),new THREE.Vector3(a[3],a[4],a[3]));im.setMatrixAt(i,m4)});G.add(im)}
+  // pines on the snowfield around the outside part of the run
+  {const pg=new THREE.ConeGeometry(1,1,7);pg.translate(0,.5,0);const tr=[];
+   R.forEach((r,i)=>{if(zo[i]!==0)return;for(let k=0;k<14;k++){const sd=rnd()<.5?-1:1,p=pt(r,rnd(),sd*(3500+rnd()*16000));const hh=900+rnd()*1600;tr.push([p.x,groundY,p.z,hh*.32,hh])}});
+   const im=new THREE.InstancedMesh(pg,new THREE.MeshStandardMaterial({color:0x1f3a2c,roughness:.9,flatShading:true}),tr.length);
+   tr.forEach((a,i)=>{m4.compose(new THREE.Vector3(a[0],a[1],a[2]),new THREE.Quaternion(),new THREE.Vector3(a[3],a[4],a[3]));im.setMatrixAt(i,m4)});G.add(im)}
+  // end zone: tall glowing purple light beams around the landing
+  {const B=M.finishBeams,bm=new THREE.MeshBasicMaterial({color:0xb070ff,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false});
+   const bg=new THREE.CylinderGeometry(60,60,9000,10,1,true);
+   for(const a of[-1,-.33,.33,1])for(const b of[-1,1]){const m=new THREE.Mesh(bg,bm);m.position.set(B.c.x+B.R.x*B.hx*a*.95+B.F.x*B.hz*b*.95,B.y+4500,B.c.z+B.R.z*B.hx*a*.95+B.F.z*B.hz*b*.95);G.add(m)}
+   const ring=new THREE.Mesh(new THREE.RingGeometry(700,820,48),new THREE.MeshBasicMaterial({color:0xc58cff,transparent:true,opacity:.7,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+   ring.rotation.x=-Math.PI/2;ring.position.set(B.c.x,B.y+6,B.c.z);G.add(ring)}
+  return G}
 const ridgeMat=new THREE.MeshBasicMaterial({color:0xffffff});
 for(const M of MAPS)if(M.theme==='jungle')M.jungle=buildJungle(M);
+for(const M of MAPS)if(M.theme==='ice')M.ice=buildIce(M);
 for(const M of MAPS)for(const c of M.cols){
-  const ramp=c.kind==='ramp';if(c.tex==='gorilla')continue;
+  const ramp=c.kind==='ramp';if(c.tex==='gorilla'||c.hide)continue;
   scene.add(new THREE.Mesh(prismGeo(c,ramp),ramp?(M.rampMat||rampMats[c.stage]):c.tex==='finish'?finMat:(M.platMat||platMat)));
   if(ramp&&!M.rampMat){ // thin bright ridge line
     const L=new THREE.Mesh(new THREE.BoxGeometry(10,10,c.L),ridgeMat);
@@ -593,7 +730,7 @@ document.fonts?document.fonts.ready.then(allGates):allGates();
    const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;
    for(const ox of[-w,0,w])for(const oy of[-h,0,h]){g.save();g.translate(ox,oy);g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore()}}});
  cl.repeat.set(22,22);
- for(const M of MAPS){if(M.theme==='jungle')continue;
+ for(const M of MAPS){if(M.theme==='jungle'||M.theme==='ice')continue;
    for(let i=0;i<30;i++){const g=new THREE.SphereGeometry(1,22,16);const p=g.attributes.position;const ph=rnd()*9;const col=[];
      for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
        const f=.8+.2*Math.sin(x*3.1+ph)*Math.cos(z*2.7+ph)+.08*Math.sin(y*5+ph)+.05*Math.sin(x*9+z*7+ph);
@@ -881,8 +1018,25 @@ function startMusic(){if(!ac||mus)return;
   const bass=(t,n,dur)=>{const o=A.createOscillator(),o2=A.createOscillator(),fl=A.createBiquadFilter(),g=A.createGain();o.type='sine';o2.type='triangle';o.frequency.value=mtof(n);o2.frequency.value=mtof(n+12);
     fl.type='lowpass';fl.frequency.value=380;const g2=A.createGain();g2.gain.value=.25;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.42,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+dur);
     o.connect(g);o2.connect(g2);g2.connect(g);g.connect(fl);fl.connect(duck);o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05)};
-  let step=0,next=A.currentTime+.1;
+  // Frostbite gets its own track in the same style: 124 BPM two-step beat, colder chords (Dm9 · Bbmaj9 · Fmaj9 · C6/9), bell arpeggios
+  const ICH=[[50,53,57,60,64],[46,50,53,57,60],[53,57,60,64,67],[48,52,55,57,62]],IBASS=[26,34,29,36];
+  const bell=(t,n,vol)=>{const o=A.createOscillator(),o2=A.createOscillator(),g=A.createGain();o.type='sine';o2.type='sine';o.frequency.value=mtof(n);o2.frequency.value=mtof(n)*3.01;
+    const g2=A.createGain();g2.gain.value=.18;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.006);g.gain.exponentialRampToValueAtTime(.001,t+.7);
+    o.connect(g);o2.connect(g2);g2.connect(g);g.connect(duck);g.connect(verb);o.start(t);o2.start(t);o.stop(t+.75);o2.stop(t+.75)};
+  let step=0,next=A.currentTime+.1,wasIce=null;
   const sched=()=>{if(!mus)return;
+    const ice=typeof map!=='undefined'&&map&&map.theme==='ice';if(ice!==wasIce){if(wasIce!==null)step=0;wasIce=ice}
+    if(ice){const IST=60/124/4;
+      while(next<A.currentTime+.15){const t=next,s16=step%16,bar=Math.floor(step/16),ci=Math.floor(bar/2)%4,intro=bar<2;
+        if(!intro&&(s16===0||s16===7||s16===10))kick(t);
+        if(s16%2===1||s16===6||s16===14)noiseHit(t,8600,'highpass',s16%4===3?.05:.03,s16%4===3?.07:.035,false);
+        if((s16===4||s16===12)&&!intro)noiseHit(t,1800,'bandpass',.14,.12,true);
+        if(s16===15&&bar%2&&!intro)noiseHit(t,2400,'bandpass',.06,.05,true);
+        if(s16%2===0){const ch=ICH[ci],k=(s16/2+bar)%5;bell(t,ch[[0,2,4,1,3][k]]+12,.07)}
+        if(s16===0&&bar%2===0)pad(t,ICH[ci],IST*32);
+        if(s16===8)keys(t,ICH[ci].slice(1),.5,.1);
+        if(!intro&&[0,3,8,11,14].includes(s16))bass(t,IBASS[ci]+(s16===11?12:0),s16===14?.12:.2);
+        step++;next+=IST}return}
     while(next<A.currentTime+.15){const t=next,s16=step%16,bar=Math.floor(step/16),ci=Math.floor(bar/2)%4,intro=bar<2;
       if(s16%4===0&&!intro)kick(t);
       if(s16%4===2)noiseHit(t,7800,'highpass',.06,.09,false);
@@ -919,18 +1073,21 @@ function showCount(){const el=$('count');if(state!=='count'&&!(state==='run'&&ru
   el.firstChild.textContent=state==='count'?Math.ceil(cdT):'GO';el.lastChild.textContent=state==='count'?'Strafe left or right when you land':''}
 function toCheckpoint(){if(map.noCp||cp===0)restart();else spawnAt(cp)}
 const THEMES={sky:{zen:[.20,.42,.74],hor:[.79,.84,.89],low:[.60,.67,.76],cla:.75,fog:'#c9d6e2',near:9000,far:46000,sun:0xfff1dc,si:1.35,hs:0xcfe0ff,hg:0x5a626e,hi:.75,exp:.92},
+  ice:{zen:[.55,.66,.78],hor:[.86,.90,.94],low:[.78,.83,.88],cla:.5,fog:'#dfe7ee',near:2500,far:30000,sun:0xf4f8ff,si:1.5,hs:0xe6f0ff,hg:0x7a8796,hi:.95,exp:.95,cave:{fog:'#1b2838',near:1500,far:16000,si:.35,hi:.55,exp:1.1}},
   jungle:{zen:[.46,.60,.56],hor:[.72,.80,.66],low:[.36,.44,.32],cla:.3,fog:'#8a9e80',near:3000,far:42000,sun:0xffe0a0,si:1.6,hs:0xd8f0c0,hg:0x2a3a1c,hi:.9,exp:.95}};
 function applyTheme(M){const T=THEMES[M.theme||'sky'];const u=skyMat.uniforms;u.zen.value.set(...T.zen);u.hor.value.set(...T.hor);u.low.value.set(...T.low);u.cla.value=T.cla;
   scene.fog.color.copy(lin(T.fog));scene.fog.near=T.near;scene.fog.far=T.far;sunL.color.set(T.sun);sunL.intensity=T.si;hemiL.color.set(T.hs);hemiL.groundColor.set(T.hg);hemiL.intensity=T.hi;R.toneMappingExposure=T.exp;
-  for(const N of MAPS)if(N.jungle)N.jungle.visible=N===M;jungleAmb(M.theme==='jungle')}
+  for(const N of MAPS)if(N.jungle)N.jungle.visible=N===M;for(const N of MAPS)if(N.ice)N.ice.visible=N===M;jungleAmb(M.theme==='jungle')}
 function setMap(i){mi=i;map=MAPS[i];P.grav=map.grav||800;applyTheme(map);S.map=i;saveS();$('bcp').style.display=map.noCp?'none':'';restart();showBest()}
 function inBox(p,c){if(c.obb){const o=c.obb,dx=p.x-o.c.x,dz=p.z-o.c.z;return Math.abs(dx*o.F.x+dz*o.F.z)<o.hz&&Math.abs(dx*o.R.x+dz*o.R.z)<o.hx&&Math.abs(p.y-o.c.y)<o.hy}return p.x>=c.min.x&&p.x<=c.max.x&&p.y>=c.min.y&&p.y<=c.max.y&&p.z>=c.min.z&&p.z<=c.max.z}
 function flash(html,col){const el=$('split');el.innerHTML=html;el.style.color=col||'';el.style.opacity=1;clearTimeout(flash.t);flash.t=setTimeout(()=>el.style.opacity=0,2200)}
-function updStage(){$('stage').textContent=state==='done'?'Finished':map.noCp?map.name:'Stage '+Math.min(map.nst,map.cps[cp].stage+1)+' of '+map.nst}
-function showBest(){const b=bests[mi];$('bestv').textContent=b?fmt(b.t):'none yet';bestLine()}
+const myOnline={};
+function myBest(){const b=bests[mi],o=myOnline[mi];return Math.min(b?b.t:1e9,o||1e9)}
+function updStage(){const mb=myBest();$('stage').textContent=(state==='done'?'Finished':map.noCp?map.name:'Stage '+Math.min(map.nst,map.cps[cp].stage+1)+' of '+map.nst)+'  ·  Your best '+(mb<1e9?fmt(mb):'none yet')}
+function showBest(){const b=bests[mi];$('bestv').textContent=b?fmt(b.t):'none yet';updStage();bestLine()}
 // second line under your best: the leader on this map, or the next time above yours to beat
 function bestLine(){const i=mi,el=$('beat');const show=all=>{if(i!==mi)return;const me=(S.name||'').toLowerCase(),at=all.findIndex(e=>e.n.toLowerCase()===me);
-  const tgt=at>0?all[at-1]:at<0?all[0]:null;const lb=bests[i];if(at>=0&&(!lb||all[at].t<lb.t))$('bestv').textContent=fmt(all[at].t);el.innerHTML=at===0?'<span>You are #1</span>':tgt?`To beat <b>${esc(tgt.n)} ${fmt(tgt.t)}</b>`:''};
+  const tgt=at>0?all[at-1]:at<0?all[0]:null;const lb=bests[i];if(at>=0){myOnline[i]=all[at].t;updStage()}if(at>=0&&(!lb||all[at].t<lb.t))$('bestv').textContent=fmt(all[at].t);el.innerHTML=at===0?'<span>You are #1</span>':tgt?`To beat <b>${esc(tgt.n)} ${fmt(tgt.t)}</b>`:''};
   if(lbCache[i])show(lbCache[i]);lbAllFetch(i).then(show)}
 function logic(){
   const p=pl.p,best=bests[mi];
@@ -949,7 +1106,7 @@ function logic(){
 }
 
 /* ---------- menus ---------- */
-let menuOpen=true;
+let menuOpen=true,iceK=0;
 function openMenu(html){$('card').innerHTML=html;$('menu').classList.remove('hide');menuOpen=true;if(document.pointerLockElement)document.exitPointerLock()}
 // Android (and other browsers that allow it): go full screen and hold landscape when you start playing. iPhone Safari has no page full screen; it uses Add to Home Screen instead.
 function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.requestFullscreen||d.webkitRequestFullscreen;
@@ -957,7 +1114,7 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull();bestLine()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
@@ -982,8 +1139,10 @@ function lbBoard(i,from){if(from)lbFrom=from;if(i==null)i=mi;const me=(S.name||'
   <button class="go" id="lbBack">${lbFrom==='intro'?'Back':'Resume'}</button>`);
   for(const x of document.querySelectorAll('[data-lbm]'))x.onclick=()=>lbBoard(+x.dataset.lbm);
   $('lbBack').onclick=()=>{if(lbFrom==='intro')intro();else{closeMenu();if(!isTouch)lock()}};
-  lbAllFetch(i).then(all=>{const el=$('lbB');if(!el||!el.isConnected)return;const at=all.findIndex(e=>e.n.toLowerCase()===me);
-    if(at>=0&&(!b||all[at].t<b.t))$('lbMine').innerHTML=`Your best on ${esc(MAPS[i].name)}: <b>${fmt(all[at].t)}</b> (#${at+1})`;else if(b&&at>=0)$('lbMine').innerHTML+=` (#${at+1})`;const row=(e,k)=>`<li class="${e.n.toLowerCase()===me?'me':''}"><i>${k+1}</i><span>${esc(e.n)}</span><b>${fmt(e.t)}</b></li>`;
+  lbBoard.cur=i;lbBoard.fill(i)}
+lbBoard.fill=function(i){const me=(S.name||'').toLowerCase(),b=bests[i];
+  lbAllFetch(i).then(all=>{const el=$('lbB');if(!el||!el.isConnected||lbBoard.cur!==i)return;const at=all.findIndex(e=>e.n.toLowerCase()===me);
+    {const bt=Math.min(b?b.t:1e9,at>=0?all[at].t:1e9);$('lbMine').innerHTML=`Your best on ${esc(MAPS[i].name)}: <b>${bt<1e9?fmt(bt):'none yet'}</b>${at>=0?` (#${at+1})`:''}`}const row=(e,k)=>`<li class="${e.n.toLowerCase()===me?'me':''}"><i>${k+1}</i><span>${esc(e.n)}</span><b>${fmt(e.t)}</b></li>`;
     el.innerHTML=`<h3>${esc(MAPS[i].name)} · ${all.length} player${all.length===1?'':'s'}${LB.ok===false?' · offline, showing this device only':''}</h3>`+
       (all.length?`<ol>${all.slice(0,10).map(row).join('')}${at>=10?`<li class="gap">…</li>${row(all[at],at)}`:''}</ol>`:'<div class="e">No times yet. Be the first.</div>')})}
 function finishCard(t,pb){const b=bests[mi];openMenu(`<h1>${pb?'New best time':'Finished'}</h1><div id="result">${fmt(t)}</div>
@@ -1040,6 +1199,9 @@ function frame(now){requestAnimationFrame(frame);
     while(state!=='count'&&acc>=P.dt){acc-=P.dt;prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z;pl.yaw=yaw;
       const ev=tick(pl,inp,map.cols);simT+=P.dt;if(ev.boosted){flash('LAUNCH!','var(--ok)');chime(520,.5,.2);setTimeout(()=>chime(780,.6,.18),90)}if(pl.onRamp)surfed=true;logic()}
   }else{readKeys();lookDX=lookDY=0}
+  if(map.theme==='ice'){const T=THEMES.ice,C=T.cave,k=(pl.lastRamp>=0&&map.zoneOf[pl.lastRamp]>0)?1:0;iceK+=(k-iceK)*Math.min(1,dt*1.5);
+    scene.fog.color.copy(lin(T.fog)).lerp(lin(C.fog),iceK);scene.fog.near=T.near+(C.near-T.near)*iceK;scene.fog.far=T.far+(C.far-T.far)*iceK;
+    sunL.intensity=T.si+(C.si-T.si)*iceK;{const u=skyMat.uniforms,cs=[.07,.1,.15];u.zen.value.set(...T.zen.map((v,j)=>v+(cs[j]-v)*iceK));u.hor.value.set(...T.hor.map((v,j)=>v+(cs[j]-v)*iceK));u.low.value.set(...T.low.map((v,j)=>v+(cs[j]-v)*iceK));u.cla.value=T.cla*(1-iceK)}hemiL.intensity=T.hi+(C.hi-T.hi)*iceK;R.toneMappingExposure=T.exp+(C.exp-T.exp)*iceK}
   const a=acc/P.dt;
   cam.position.set(prev.x+(pl.p.x-prev.x)*a,prev.y+(pl.p.y-prev.y)*a+P.eye,prev.z+(pl.p.z-prev.z)*a);
   cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);skyMat.uniforms.t.value=now/1000;
@@ -1051,7 +1213,7 @@ function frame(now){requestAnimationFrame(frame);
   R.clear();R.render(scene,cam);
 }
 applyCtrl();setMap(mi);intro();requestAnimationFrame(frame);
-window.__surf={scene,cam,get pl(){return pl},get state(){return state},get map(){return map},setLook(y,p){yaw=y;pitch=p},restart,spawnAt,setMap,S,lbSubmit,intro,finishCard};
+window.__surf={tp(x,y,z){pl.p.x=prev.x=x;pl.p.y=prev.y=y;pl.p.z=prev.z=z},scene,cam,get pl(){return pl},get state(){return state},get map(){return map},setLook(y,p){yaw=y;pitch=p},restart,spawnAt,setMap,S,lbSubmit,intro,finishCard};
 }
 </script>
 </body>
