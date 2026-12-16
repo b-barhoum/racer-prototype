@@ -114,7 +114,7 @@ body.easy #keys,body.thumb #keys{display:none!important}
 /* ---------- Surf movement + map (no three.js here, so it can be tested on its own) ---------- */
 const SURF=(()=>{
 // CS:GO surf server values (Bilal plays KZG OCE): 128 tick, sv_airaccelerate 150, sv_accelerate 10, sv_friction 4, sv_gravity 800, sv_maxvelocity 4500, 30 air wishspeed cap. dimK 1 = no slowdown at high speed.
-const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:30,friction:4,stopspeed:80,jump:301.993,maxvel:4500,r:16,eye:48,dt:1/128,stepLen:6,dimAt:2000,dimK:1};
+const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:30,friction:4,stopspeed:80,jump:301.993,maxvel:4500,r:16,eye:48,dt:1/128,stepLen:6,dimAt:2000,dimK:1,hitLand:650,hitK:.9,hitWall:150};
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
 const norm=a=>{const l=Math.hypot(a.x,a.y,a.z);return{x:a.x/l,y:a.y/l,z:a.z/l}};
 
@@ -317,8 +317,8 @@ function collide(pl,cols){
     for(let i=0;i<cols.length;i++){const c=cols[i];
       const bx=p.x-c.bc.x,by=p.y-c.bc.y,bz=p.z-c.bc.z,lim=c.br+r+4;if(bx*bx+by*by+bz*bz>lim*lim)continue;
       query(c,p.x,p.y,p.z,Q);
-      if(Q.sd<r-1e-4){const push=r-Q.sd;p.x+=Q.nx*push;p.y+=Q.ny*push;p.z+=Q.nz*push;
-        const vn=v.x*Q.nx+v.y*Q.ny+v.z*Q.nz;if(vn<0){v.x-=Q.nx*vn;v.y-=Q.ny*vn;v.z-=Q.nz*vn}
+      if(Q.sd<r-1e-4&&!(c.cont&&Q.nx*c.uz.x+Q.ny*c.uz.y+Q.nz*c.uz.z<-0.5)){const push=r-Q.sd;  // the start face of a bend piece sits inside the piece before it: never collide with it, so joins can't snagp.x+=Q.nx*push;p.y+=Q.ny*push;p.z+=Q.nz*push;
+        const vn=v.x*Q.nx+v.y*Q.ny+v.z*Q.nz;if(vn<0){if(Q.ny<0.7){const c=vn/(Math.hypot(v.x,v.y,v.z)||1);if(-vn>pl.imp){pl.imp=-vn;pl.impC=c}}v.x-=Q.nx*vn;v.y-=Q.ny*vn;v.z-=Q.nz*vn}
         if(c.kind==='ramp'){if(Q.ny<0.7)touchedRamp=true;if(c.ri>pl.lastRamp)pl.lastRamp=c.ri;if(c.boost&&!pl.boosted)pl.boostArm=c.boost}any=true}}
     if(!any)break}
   return touchedRamp;
@@ -350,14 +350,19 @@ function tick(pl,inp,cols){
   const mv=P.maxvel;v.x=Math.max(-mv,Math.min(mv,v.x));v.y=Math.max(-mv,Math.min(mv,v.y));v.z=Math.max(-mv,Math.min(mv,v.z));
   // move in small steps so nothing is skipped at high speed
   const dist=Math.hypot(v.x,v.y,v.z)*dt,n=Math.max(1,Math.ceil(dist/P.stepLen)),h=dt/n;let ramp=false;
+  pl.imp=0;pl.impC=0;
   for(let k=0;k<n;k++){pl.p.x+=v.x*h;pl.p.y+=v.y*h;pl.p.z+=v.z*h;if(collide(pl,cols))ramp=true}
+  // rough hits cost speed (like hitting a wall or landing flat in CS): a smooth landing barely pushes into the ramp, a bad one does
+  let lost=0;pl.hitCd=Math.max(0,(pl.hitCd||0)-dt);
+  if(pl.imp>0&&!pl.hitCd){const wall=pl.impC<-0.55;lost=wall?(pl.imp>P.hitWall?Math.min(500,250+pl.imp*.35):0):Math.min(500,Math.max(0,(pl.imp-P.hitLand)*P.hitK));
+    if(lost>20){const hs=Math.hypot(v.x,v.z),k=Math.max(0,hs-lost)/(hs||1);v.x*=k;v.z*=k;pl.hitCd=.35}else lost=0}
   const was=pl.ground;pl.ground=groundCheck(pl,cols);pl.onRamp=ramp&&!pl.ground;
   if(pl.ground)v.y=0;
   // diminishing returns: any speed gained above 2000 only counts 80%
   {const h1=Math.hypot(v.x,v.z),lo=Math.max(h0,P.dimAt);if(h1>lo){const k=(lo+(h1-lo)*P.dimK)/h1;v.x*=k;v.z*=k}}
   // launch boost: leaving a boost ramp multiplies your speed once, so faster players fly further
   let boosted=false;if(pl.boostArm&&!ramp&&!pl.ground){const B=pl.boostArm,sp=Math.hypot(v.x,v.y,v.z),ns=Math.max(0,Math.min(B.L0+B.g*(sp-B.s0),B.L0+B.cap)),b=ns/sp;v.x*=b;v.y*=b;v.z*=b;pl.boostArm=0;pl.boosted=true;boosted=true}
-  return{jumped,landed:!was&&pl.ground,boosted};
+  return{jumped,landed:!was&&pl.ground,boosted,lost};
 }
 /* ---- map 4: Surf_adrenaline. The first map's look, five stages that get harder: straight, gentle turns, a sharp 180, speed jumps, a sharp 180 into a final jump ---- */
 var ADR_TUNE;
@@ -411,43 +416,8 @@ function buildMap4(OX){
     for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+4);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
   return{name:'Surf_adrenaline',cols,cps,deco,ramps,nst:ST.length,lowest:top,ox:OX,killY};
 }
-/* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
-var ICE_TUNE;
-function buildMap5(OX){
-  const cols=[],deco=[],cps=[],ramps=[],vis=[],zones=[];
-  const RH=760,D=Math.PI/180;
-  const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
-  const T=Object.assign({k:1,yc:.42},ICE_TUNE||{});
-  const frame=(x,z,ridgeY,len,drop,h,RW)=>{const a=Math.atan2(drop,len),F=fw(h),Rr=rt(h);
-    const uz={x:F.x*Math.cos(a),y:-Math.sin(a),z:F.z*Math.cos(a)},ux={x:Rr.x,y:0,z:Rr.z},uy=norm(cross(ux,uz));
-    return{o:{x:x-uy.x*RH,y:ridgeY-uy.y*RH,z:z-uy.z*RH},ux,uy,uz,L:Math.hypot(len,drop)}};
-  // one straight ramp prism; roof:[from,to] adds an ice-tunnel ceiling over that share of it
-  const seg=(x,z,ridgeY,len,drop,h,RW,info,roof)=>{const f=frame(x,z,ridgeY,len,drop,h,RW);
-    const c=prism(f.o,f.ux,f.uy,f.uz,[[-RW,0],[RW,0],[0,RH]],f.L,Object.assign({kind:'ramp',H:RH,ri:ramps.length,lowY:ridgeY-drop-RH},info));
-    cols.push(c);ramps.push(c);
-    if(roof){const a0=roof[0]*f.L,L=(roof[1]-roof[0])*f.L,o={x:f.o.x+f.uz.x*a0,y:f.o.y+f.uz.y*a0,z:f.o.z+f.uz.z*a0},yc=RH*T.yc,W=RW+700;
-      // what you hit is 60 units lower than the rock you see, so the camera never ends up inside the rock
-      cols.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc],[W,yc],[W,yc+900],[-W,yc+900]],L,{kind:'roof',hide:1}));
-      vis.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc+60],[W,yc+60],[W,yc+900],[-W,yc+900]],L,{kind:'roof'}));
-      for(const sd of[-1,1])vis.push(prism(o,f.ux,f.uy,f.uz,[[sd<0?-W:RW+40,-900],[sd<0?-RW-40:W,-900],[sd<0?-RW-40:W,yc+100],[sd<0?-W:RW+40,yc+100]],L,{kind:'roof'}));
-      c.low=1}
-    return c};
-  // a piece is a ramp, straight or bending (turn spread over n overlapping segments so the joins stay smooth)
-  let h=0,E=null;const pieces=[];
-  const piece=(q)=>{const n=q.n||1,sl=q.len/n,sd=q.drop/n;let bx,bz,by;
-    if(!E){bx=q.x;bz=q.z;by=q.y}else{const F=fw(h),Rr=rt(h);bx=E.x+F.x*q.gap+Rr.x*q.side;bz=E.z+F.z*q.gap+Rr.z*q.side;by=E.y-q.dy}
-    const first=ramps.length;
-    for(let i=0;i<n;i++){const dt=(q.turn||0)/n*D;let ov=0;
-      if(i){const Fp=fw(h);h+=dt;ov=q.rw*Math.abs(Math.sin(dt))+90;bx=E.x-Fp.x*ov;bz=E.z-Fp.z*ov;by=E.y+ov*sd/sl-(q.rw*Math.abs(Math.sin(dt))*sd/sl+15)}  // start back along the old ridge so the new piece's end cap stays hidden inside the old one
-      else h+=(q.pre||0)*D;
-      const roof=!q.roof?null:n===1?q.roof:((i+.5)/n>=q.roof[0]&&(i+.5)/n<=q.roof[1])?[0,1]:null;
-      seg(bx,bz,by,sl+ov,sd*(sl+ov)/sl,h,q.rw,{stage:0,cont:i>0?1:0,ice:q.ridge?2:1},roof);
-      E={x:bx+fw(h).x*(sl+ov),y:by-sd*(sl+ov)/sl,z:bz+fw(h).z*(sl+ov)}}
-    if(q.zone)zones.push([first,ramps.length-1,q.zone]);
-    pieces.push({first,last:ramps.length-1,h,E:Object.assign({},E),q})};
-  const k=T.k;
-  const top0=14000;
-  const P0=[
+var ICE_TUNE,ABYSS_TUNE;
+const FROST={name:'Frostbite',theme:'ice',label:'FROSTBITE',top:14000,pieces:(OX,top0,k)=>[
     // outside: a long bend along a cliff, then a drop far down onto a short ramp
     {x:OX+380,z:-520,y:top0-170,len:9000,drop:1900,rw:520,turn:-70,n:9,cliff:1},
     {gap:500*k,side:1500,dy:1500,len:3200,drop:700,rw:480,cliff:1},
@@ -467,31 +437,97 @@ function buildMap5(OX){
     {gap:400*k,side:-1500,dy:900,len:3800,drop:750,rw:500,pre:40,zone:2},
     // last ramp and the final drop to the end
     {gap:-700,side:1400,dy:300,len:5600,drop:1100,rw:480,pre:-18,turn:30,n:4,zone:2},
-  ];
+]};
+// Abyss: tier 2. Narrow steep ramps, small blade ramps used as stepping stones, rock arches to fly through,
+// a slot under a ceiling, a long open jump, big bends, a climb, and a long final drop into a portal
+const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:2600,tune:{bg:1300,bs:700,bd:800,bl:1700,bw:340,ag:1200,as:700,ad:900,c1l:12000,c1d:2400,c1t:70,aw:1600,ah:1400,au:-300},pieces:(OX,top0,k,T)=>[
+  {x:OX+380,z:-520,y:top0-170,len:7000,drop:2300,rw:420},
+  {gap:T.bg*k,side:T.bs,dy:T.bd,len:T.bl,drop:420,rw:T.bw,frame:{}},
+  {gap:T.bg*k,side:-T.bs,dy:T.bd,len:T.bl,drop:420,rw:T.bw,frame:{}},
+  {gap:T.bg*k,side:T.bs,dy:T.bd,len:T.bl+200,drop:450,rw:T.bw,frame:{}},
+  {gap:T.ag*k,side:T.as,dy:T.ad,len:T.c1l,drop:T.c1d,rw:400,turn:T.c1t,lead:.2},
+  {gap:900*k,side:1200,dy:800,len:4500,drop:1000,rw:390,arch:{w:T.aw,h:T.ah,up:T.au}},
+  {gap:-700,side:-1300,dy:280,len:5200,drop:1050,rw:380,roof:[.2,1]},
+  {gap:2600*k,side:1200,dy:1700,len:5000,drop:1100,rw:400,frame:{up:600}},
+  {gap:-600,side:-1300,dy:280,len:T.c1l,drop:T.c1d,rw:390,turn:-T.c1t-10,lead:.2},
+  {gap:800*k,side:1200,dy:700,len:4200,drop:950,rw:370,arch:{w:T.aw-100,h:T.ah-100,up:T.au}},
+  {gap:500*k,side:-1300,dy:300,len:3400,drop:-450,rw:420},
+  {gap:700*k,side:1300,dy:1800,len:4500,drop:1000,rw:370,frame:{}},
+  {gap:-600,side:1300,dy:280,len:5600,drop:1200,rw:380,turn:60,lead:.25,roof:[.45,1]},
+  {gap:-600,side:-1300,dy:280,len:6000,drop:2400,rw:400},
+]};
+/* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
+function buildMap5(OX){return buildRun(OX,FROST)}
+function buildMap6(OX){return buildRun(OX,ABYSS)}
+// shared builder for the hand-laid runs (Frostbite, Abyss): a list of pieces, each placed from the end of the one before
+function buildRun(OX,DEF){
+  const cols=[],deco=[],cps=[],ramps=[],vis=[],zones=[],sweeps=[],frames=[];
+  const RH=760,D=Math.PI/180;
+  const fw=h=>({x:-Math.sin(h),z:-Math.cos(h)}),rt=h=>({x:Math.cos(h),z:-Math.sin(h)});
+  const T=Object.assign({k:1,yc:.42},DEF.tune||{},DEF===FROST?ICE_TUNE||{}:ABYSS_TUNE||{});
+  const frame=(x,z,ridgeY,len,drop,h,RW)=>{const a=Math.atan2(drop,len),F=fw(h),Rr=rt(h);
+    const uz={x:F.x*Math.cos(a),y:-Math.sin(a),z:F.z*Math.cos(a)},ux={x:Rr.x,y:0,z:Rr.z},uy=norm(cross(ux,uz));
+    return{o:{x:x-uy.x*RH,y:ridgeY-uy.y*RH,z:z-uy.z*RH},ux,uy,uz,L:Math.hypot(len,drop)}};
+  // one straight ramp prism; roof:[from,to] adds an ice-tunnel ceiling over that share of it
+  const seg=(x,z,ridgeY,len,drop,h,RW,info,roof)=>{const f=frame(x,z,ridgeY,len,drop,h,RW);
+    const c=prism(f.o,f.ux,f.uy,f.uz,[[-RW,0],[RW,0],[0,RH]],f.L,Object.assign({kind:'ramp',H:RH,ri:ramps.length,lowY:ridgeY-drop-RH},info));
+    cols.push(c);ramps.push(c);
+    if(roof){const a0=roof[0]*f.L,L=(roof[1]-roof[0])*f.L,o={x:f.o.x+f.uz.x*a0,y:f.o.y+f.uz.y*a0,z:f.o.z+f.uz.z*a0},yc=RH*T.yc,W=RW+700;
+      // what you hit is 60 units lower than the rock you see, so the camera never ends up inside the rock
+      cols.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc],[W,yc],[W,yc+900],[-W,yc+900]],L,{kind:'roof',hide:1}));
+      vis.push(prism(o,f.ux,f.uy,f.uz,[[-W,yc+60],[W,yc+60],[W,yc+900],[-W,yc+900]],L,{kind:'roof'}));
+      for(const sd of[-1,1])vis.push(prism(o,f.ux,f.uy,f.uz,[[sd<0?-W:RW+40,-900],[sd<0?-RW-40:W,-900],[sd<0?-RW-40:W,yc+100],[sd<0?-W:RW+40,yc+100]],L,{kind:'roof'}));
+      c.low=1}
+    return c};
+  // a piece is a ramp, straight or bending (turn spread over n overlapping segments so the joins stay smooth)
+  let h=0,E=null;const pieces=[];
+  const piece=(q)=>{const n=Math.max(q.n||1,q.turn?Math.ceil(Math.abs(q.turn)/3):1),sl=q.len/n,sd=q.drop/n;let bx,bz,by;const swid=n>1?sweeps.push([])-1:null;
+    if(!E){bx=q.x;bz=q.z;by=q.y}else{const F=fw(h),Rr=rt(h);bx=E.x+F.x*q.gap+Rr.x*q.side;bz=E.z+F.z*q.gap+Rr.z*q.side;by=E.y-q.dy;
+      const mid={x:(E.x+bx)/2,y:(E.y+by)/2,z:(E.z+bz)/2},dir=Math.atan2(-(bx-E.x),-(bz-E.z));
+      if(q.frame)frames.push({x:mid.x,y:mid.y+(q.frame.up||350),z:mid.z,h:dir});
+      if(q.arch){// a rock arch around the jump: you fly through the hole, clip it and you lose your speed
+        const A=q.arch,cy=mid.y+(A.up||300),fA=fw(dir),rA=rt(dir),th=500;
+        const ab=(cx,cyy,cz,sx,sy,sz)=>{const c=prism({x:cx-rA.x*sx-fA.x*sz,y:cyy-sy,z:cz-rA.z*sx-fA.z*sz},{x:rA.x,y:0,z:rA.z},{x:0,y:1,z:0},{x:fA.x,y:0,z:fA.z},[[0,0],[sx*2,0],[sx*2,sy*2],[0,sy*2]],sz*2,{kind:'box',tex:'rock',hide:1});
+          cols.push(c);vis.push(prism(c.o,c.ux,c.uy,c.uz,c.poly,c.L,{kind:'arch'}))};
+        for(const sd of[-1,1])ab(mid.x+rA.x*sd*(A.w/2+th),cy+A.h/2-1200,mid.z+rA.z*sd*(A.w/2+th),th,A.h/2+2400,350);   // the two sides, reaching well down
+        ab(mid.x,cy+A.h+th,mid.z,A.w/2+2*th,th,350)}}
+    const first=ramps.length;
+    const nl=q.lead?Math.round(n*q.lead):0;  // lead: share of the ramp that runs straight before it starts to bend
+    for(let i=0;i<n;i++){const dt=i<nl?0:(q.turn||0)/(n-nl)*D;let ov=0;
+      if(i){const Fp=fw(h);h+=dt;ov=q.rw*Math.abs(Math.sin(dt))+90;bx=E.x-Fp.x*ov;bz=E.z-Fp.z*ov;by=E.y+ov*sd/sl-(q.rw*Math.abs(Math.sin(dt))*sd/sl+2)}  // start back along the old ridge so the new piece's end cap stays hidden inside the old one
+      else h+=(q.pre||0)*D;
+      const roof=!q.roof?null:n===1?q.roof:((i+.5)/n>=q.roof[0]&&(i+.5)/n<=q.roof[1])?[0,1]:null;
+      const sc=seg(bx,bz,by,sl+ov,sd*(sl+ov)/sl,h,q.rw,{stage:0,cont:i>0?1:0,ice:q.ridge?2:1,ov,sw:swid},roof);if(swid!=null)sweeps[swid].push(sc);
+      E={x:bx+fw(h).x*(sl+ov),y:by-sd*(sl+ov)/sl,z:bz+fw(h).z*(sl+ov)}}
+    if(q.zone)zones.push([first,ramps.length-1,q.zone]);
+    pieces.push({first,last:ramps.length-1,h,E:Object.assign({},E),q})};
+  const k=T.k;
+  const top0=DEF.top;
+  const P0=DEF.pieces(OX,top0,k,T);
   P0.forEach(piece);
   const zoneOf=new Array(ramps.length).fill(0);for(const[a,b,z]of zones)for(let i=a;i<=b;i++)zoneOf[i]=z;
   // start deck
   {const c=prism({x:OX-450,y:top0-160,z:0},{x:1,y:0,z:0},{x:0,y:1,z:0},{x:0,y:0,z:-1},[[0,0],[900,0],[900,160],[0,160]],450,{kind:'box',tex:'wood'});cols.push(c)}
   cps.push({name:'Start',min:{x:OX-450,y:top0,z:-450},max:{x:OX+450,y:top0+400,z:0},spawn:{x:OX,y:top0+P.r+1,z:-330},yaw:0,stage:0});
-  deco.push({gate:true,x:OX,y:top0,z:-450,label:'FROSTBITE',stage:-1,yaw:0,span:900});
+  deco.push({gate:true,x:OX,y:top0,z:-450,label:DEF.label,stage:-1,yaw:0,span:900});
   // end zone: drop off the last ramp onto a rocky landing with glowing beams
-  const F=fw(h),Rr=rt(h),ft=E.y-1700,fl=1500,fw2=2200,fc={x:E.x+F.x*(900+fl),z:E.z+F.z*(900+fl)};
+  const F=fw(h),Rr=rt(h),ft=E.y-(DEF.endDrop||1700),fl=1500,fw2=2200,fc={x:E.x+F.x*(900+fl),z:E.z+F.z*(900+fl)};
   {const c=prism({x:fc.x-F.x*fl-Rr.x*fw2,y:ft-300,z:fc.z-F.z*fl-Rr.z*fw2},{x:Rr.x,y:0,z:Rr.z},{x:0,y:1,z:0},{x:F.x,y:0,z:F.z},[[0,0],[fw2*2,0],[fw2*2,300],[0,300]],fl*2,{kind:'box',tex:'finish'});cols.push(c)}
   cps.push({name:'Finish',finish:true,stage:1,yaw:h,spawn:{x:fc.x,y:ft+P.r+1,z:fc.z},obb:{c:{x:fc.x,y:ft+300,z:fc.z},F,R:Rr,hx:fw2,hz:fl,hy:320},min:{x:0,y:0,z:0},max:{x:0,y:0,z:0}});
   const goal={x:fc.x,y:ft,z:fc.z};
   const killY=(cp,pl)=>{let y=ft-900;for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+8);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
-  return{name:'Frostbite',theme:'ice',cols,cps,deco,ramps,vis,pieces,zoneOf,nst:1,lowest:ft,ox:OX,noCp:true,killY,goal,finishBeams:{c:fc,y:ft,F,R:Rr,hx:fw2,hz:fl}};
+  return{name:DEF.name,theme:DEF.theme,frames,sweeps,cols,cps,deco,ramps,vis,pieces,zoneOf,nst:1,lowest:ft,ox:OX,noCp:true,killY,goal,finishBeams:{c:fc,y:ft,F,R:Rr,hx:fw2,hz:fl}};
 }
 function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
-return{P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,newPlayer,tick,query,prism,dropSpawn};
+return{P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,buildMap6,newPlayer,tick,query,prism,dropSpawn};
 })();
 </script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-const {P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,newPlayer,tick,dropSpawn}=SURF;
+const {P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,buildMap6,newPlayer,tick,dropSpawn}=SURF;
 const $=id=>document.getElementById(id);
 const isTouch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 if(isTouch)document.body.classList.add('touch');
@@ -505,7 +541,7 @@ if(!S.mouse4){if(store.get('settings',{}).mouse!=null)S.mouse=Math.min(6,S.mouse
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
-const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite'];
+const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss'];
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 /* ---------- player name + top 5 leaderboard per map ----------
    Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
@@ -693,11 +729,22 @@ function buildIce(M){
    const ring=new THREE.Mesh(new THREE.RingGeometry(700,820,48),new THREE.MeshBasicMaterial({color:0xc58cff,transparent:true,opacity:.7,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
    ring.rotation.x=-Math.PI/2;ring.position.set(B.c.x,B.y+6,B.c.z);G.add(ring)}
   return G}
+// one smooth mesh for a bending ramp made of many short collision pieces, so you never see the joins
+function sweepGeo(segs){const pos=[],uv=[],idx=[];let u=0,last=null;
+  const P=(c,a,b,w)=>[c.o.x+c.ux.x*a+c.uy.x*b+c.uz.x*w,c.o.y+c.ux.y*a+c.uy.y*b+c.uz.y*w,c.o.z+c.ux.z*a+c.uy.z*b+c.uz.z*w];
+  const secs=[];segs.forEach((c,k)=>{const RW=c.poly[1][0];for(const w of[k?c.ov:0,c.L])secs.push({bl:P(c,-RW,0,w),top:P(c,0,c.H,w),br:P(c,RW,0,w)})});
+  for(const sc of secs){if(last)u+=Math.hypot(sc.top[0]-last.top[0],sc.top[1]-last.top[1],sc.top[2]-last.top[2])/2048;last=sc;
+    const b=pos.length/3;pos.push(...sc.bl,...sc.top,...sc.top,...sc.br,...sc.br,...sc.bl);uv.push(u,0,u,1,u,1,u,0,u,0,u,0)}
+  for(let i=0;i+1<secs.length;i++){const a=i*6,b=a+6;for(const[f0,f1]of[[0,1],[2,3],[4,5]])idx.push(a+f0,b+f0,a+f1,a+f1,b+f0,b+f1)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  // make faces point outward: flip if the first face normal points toward the ridge-bottom centre
+  return g}
 const ridgeMat=new THREE.MeshBasicMaterial({color:0xffffff});
 for(const M of MAPS)if(M.theme==='jungle')M.jungle=buildJungle(M);
 for(const M of MAPS)if(M.theme==='ice')M.ice=buildIce(M);
+for(const M of MAPS)for(const sw of M.sweeps||[])if(sw.length){const m=new THREE.Mesh(sweepGeo(sw),M.rampMat||rampMats[0]);m.material.side=THREE.DoubleSide;scene.add(m);for(const c of sw)c.swMesh=m}
 for(const M of MAPS)for(const c of M.cols){
-  const ramp=c.kind==='ramp';if(c.tex==='gorilla'||c.hide)continue;
+  const ramp=c.kind==='ramp';if(c.tex==='gorilla'||c.hide||c.sw!=null)continue;
   scene.add(new THREE.Mesh(prismGeo(c,ramp),ramp?(M.rampMat||rampMats[c.stage]):c.tex==='finish'?finMat:(M.platMat||platMat)));
   if(ramp&&!M.rampMat){ // thin bright ridge line
     const L=new THREE.Mesh(new THREE.BoxGeometry(10,10,c.L),ridgeMat);
@@ -1199,7 +1246,7 @@ function frame(now){requestAnimationFrame(frame);
       if(cdT<=0){state='run';t0=simT;chime(990,.3,.15)}else if(Math.ceil(cdT)!==Math.ceil(cdT+dt))chime(660,.15,.12)}
     showCount();
     while(state!=='count'&&acc>=P.dt){acc-=P.dt;prev.x=pl.p.x;prev.y=pl.p.y;prev.z=pl.p.z;pl.yaw=yaw;
-      const ev=tick(pl,inp,map.cols);simT+=P.dt;if(ev.boosted){flash('LAUNCH!','var(--ok)');chime(520,.5,.2);setTimeout(()=>chime(780,.6,.18),90)}if(pl.onRamp)surfed=true;logic()}
+      const ev=tick(pl,inp,map.cols);simT+=P.dt;if(ev.lost>150&&state==='run'){flash('−'+Math.round(ev.lost)+' speed','var(--bad)')}if(ev.boosted){flash('LAUNCH!','var(--ok)');chime(520,.5,.2);setTimeout(()=>chime(780,.6,.18),90)}if(pl.onRamp)surfed=true;logic()}
   }else{readKeys();lookDX=lookDY=0}
   if(map.theme==='ice'){const T=THEMES.ice,C=T.cave,k=(pl.lastRamp>=0&&map.zoneOf[pl.lastRamp]>0)?1:0;iceK+=(k-iceK)*Math.min(1,dt*1.5);
     scene.fog.color.copy(lin(T.fog)).lerp(lin(C.fog),iceK);scene.fog.near=T.near+(C.near-T.near)*iceK;scene.fog.far=T.far+(C.far-T.far)*iceK;
