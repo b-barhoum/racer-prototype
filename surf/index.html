@@ -536,7 +536,7 @@ function buildRun(OX,DEF){
   {const c=prism({x:fc.x-F.x*fl-Rr.x*fw2,y:ft-300,z:fc.z-F.z*fl-Rr.z*fw2},{x:Rr.x,y:0,z:Rr.z},{x:0,y:1,z:0},{x:F.x,y:0,z:F.z},[[0,0],[fw2*2,0],[fw2*2,300],[0,300]],fl*2,{kind:'box',tex:'finish'});cols.push(c)}
   cps.push({name:'Finish',finish:true,stage:1,yaw:h,spawn:{x:fc.x,y:ft+P.r+1,z:fc.z},obb:{c:{x:fc.x,y:ft+300,z:fc.z},F,R:Rr,hx:fw2,hz:fl,hy:320},min:{x:0,y:0,z:0},max:{x:0,y:0,z:0}});
   const goal={x:fc.x,y:ft,z:fc.z};
-  const killY=(cp,pl)=>{let y=ft-900;for(let i=pl.lastRamp+1;i<Math.min(ramps.length,pl.lastRamp+8);i++)y=Math.min(y,ramps[i].lowY-1500);return y};
+  const killY=(cp,pl)=>{let y=ft-900;for(let i=Math.max(0,pl.lastRamp);i<Math.min(ramps.length,pl.lastRamp+8);i++)y=Math.min(y,ramps[i].lowY-1500);return y};   // includes the ramp you're on: a ramp that dives below the finish must not reset you
   return{name:DEF.name,theme:DEF.theme,frames,sweeps,cols,cps,deco,ramps,vis,pieces,zoneOf,nst:1,lowest:ft,ox:OX,noCp:true,killY,goal,finishBeams:{c:fc,y:ft,F,R:Rr,hx:fw2,hz:fl}};
 }
 function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
