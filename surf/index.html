@@ -114,7 +114,7 @@ body.easy #keys,body.thumb #keys{display:none!important}
 /* ---------- Surf movement + map (no three.js here, so it can be tested on its own) ---------- */
 const SURF=(()=>{
 // CS:GO surf server values (Bilal plays KZG OCE): 128 tick, sv_airaccelerate 150, sv_accelerate 10, sv_friction 4, sv_gravity 800, sv_maxvelocity 4500, 30 air wishspeed cap. dimK 1 = no slowdown at high speed.
-const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:30,friction:4,stopspeed:80,jump:301.993,maxvel:4500,r:16,eye:48,dt:1/128,stepLen:6,dimAt:2000,dimK:1,hitLand:650,hitK:.9,hitWall:150};
+const P={grav:800,maxspeed:250,accel:10,airaccel:150,aircap:30,friction:4,stopspeed:80,jump:301.993,maxvel:3500,r:16,eye:48,dt:1/128,stepLen:6,dimAt:2000,dimK:1,hitLand:650,hitK:.9,hitWall:150};
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
 const norm=a=>{const l=Math.hypot(a.x,a.y,a.z);return{x:a.x/l,y:a.y/l,z:a.z/l}};
 
@@ -317,7 +317,7 @@ function collide(pl,cols){
     for(let i=0;i<cols.length;i++){const c=cols[i];
       const bx=p.x-c.bc.x,by=p.y-c.bc.y,bz=p.z-c.bc.z,lim=c.br+r+4;if(bx*bx+by*by+bz*bz>lim*lim)continue;
       query(c,p.x,p.y,p.z,Q);
-      if(Q.sd<r-1e-4&&!(c.cont&&Q.nx*c.uz.x+Q.ny*c.uz.y+Q.nz*c.uz.z<-0.5)){const push=r-Q.sd;  // the start face of a bend piece sits inside the piece before it: never collide with it, so joins can't snagp.x+=Q.nx*push;p.y+=Q.ny*push;p.z+=Q.nz*push;
+      if(Q.sd<r-1e-4&&!(c.cont&&Q.nx*c.uz.x+Q.ny*c.uz.y+Q.nz*c.uz.z<-0.1)){const push=r-Q.sd;  // the start face of a bend piece sits inside the piece before it: never collide with it, so joins can't snagp.x+=Q.nx*push;p.y+=Q.ny*push;p.z+=Q.nz*push;
         const vn=v.x*Q.nx+v.y*Q.ny+v.z*Q.nz;if(vn<0){if(Q.ny<0.7){const c=vn/(Math.hypot(v.x,v.y,v.z)||1);if(-vn>pl.imp){pl.imp=-vn;pl.impC=c;pl.impN=Q.ny}}v.x-=Q.nx*vn;v.y-=Q.ny*vn;v.z-=Q.nz*vn}
         if(c.kind==='ramp'){if(Q.ny<0.7)touchedRamp=true;if(c.ri>pl.lastRamp)pl.lastRamp=c.ri;if(c.boost&&!pl.boosted)pl.boostArm=c.boost;if(c.acc)pl.acc=c.acc}any=true}}
     if(!any)break}
@@ -347,7 +347,7 @@ function tick(pl,inp,cols){
     if(wish>0){const cur=v.x*wx+v.z*wz,add=Math.min(wish,P.aircap)-cur;if(add>0){const a=Math.min(P.airaccel*wish*dt,add);v.x+=a*wx;v.z+=a*wz}}
     v.y-=P.grav*dt;
   }
-  const mv=P.maxvel;v.x=Math.max(-mv,Math.min(mv,v.x));v.y=Math.max(-mv,Math.min(mv,v.y));v.z=Math.max(-mv,Math.min(mv,v.z));
+  const mv=P.maxvel,hv=Math.hypot(v.x,v.z);if(hv>mv){v.x*=mv/hv;v.z*=mv/hv}v.y=Math.max(-mv,Math.min(mv,v.y));   // speed cap 3500 (Bilal): caps the speed you see, in any direction
   // move in small steps so nothing is skipped at high speed
   const dist=Math.hypot(v.x,v.y,v.z)*dt,n=Math.max(1,Math.ceil(dist/P.stepLen)),h=dt/n;let ramp=false;
   pl.imp=0;pl.impC=0;pl.acc=0;
@@ -442,26 +442,29 @@ const FROST={name:'Frostbite',theme:'ice',label:'FROSTBITE',top:14000,pieces:(OX
 ]};
 // Abyss (rebuilt): tier 1-2 style. Short pieces in rock corridors with ceilings, quick level or rising transfers,
 // climbs that check your speed, boosters that give it back, two tight wraps, a window to fly through and a long final jump
-const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:1100,endGap:3400,endLen:1100,endW:1300,tune:{},pieces:(OX,top0,k,T)=>{
-  // long ramps, short level hops between them, gentle overall descent so speed builds slowly and every hop needs the speed you kept.
-  // side rule: you ride the face that looks back the way you came, so each next ramp sits on the other side;
-  // a left bend goes on the + side, a right bend on the - side, so you always ride its inside face
-  // D: long downhill ramp that builds speed. C: dips then climbs and ends higher than it starts, so the ramp after it
-  // sits above you: you can't drop onto it, you have to ride the climb (skipping one needs a near perfect, fast jump)
-  // every hop is a real gap that grows through the run and barely drops, so a slow or sloppy line falls short
-  const D=(sd,g,o)=>Object.assign({gap:g,side:sd*1000,dy:120,len:7500,drop:1600,rw:420},o||{});
-  const C=(sd,g,o)=>Object.assign({gap:g,side:sd*1000,dy:120,len:6000,slopes:[.12,-.2],n:14,drop:0,rw:420},o||{});
+var ABYSS_G=[1800,2200,2800,2200,2800,2100,2800,2900,2800,2800,2800,2900,2800,2800];
+const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:1100,endGap:4300,endLen:1100,endW:1300,tune:{},pieces:(OX,top0,k,T)=>{
+  // nearly level: every downhill (D) is followed by a climb (C) that wins most of the height back, so speed has to be
+  // kept, not just fallen into, and the route runs one way so later ramps never sit below earlier ones
+  const G=ABYSS_G;let gi=0;
+  const D=(sd,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:100,len:7500,drop:1600,rw:420},o||{});
+  const C=(sd,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:0,len:8000,slopes:[.1,-.35],n:14,drop:0,rw:420},o||{});
   return[
-  {x:OX+380,z:-520,y:top0-170,len:4500,drop:1500,rw:440},                // first ramp: a steady start
-  D(1,-300),
-  D(-1,200,{len:9000,drop:1500,turn:-110,lead:.15}),                      // long right curve
-  D(1,500,{len:9000,drop:1500,turn:100,lead:.15}),                       // long left curve
-  C(-1,800),D(1,1000),C(-1,1200),
-  D(1,1400,{len:10000,drop:1800,turn:160,lead:.1,rw:440}),                // big left wrap
-  C(-1,1600),D(1,1800),
-  D(-1,2000,{len:9000,drop:1500,turn:-120,lead:.15}),                     // long right curve
-  C(1,2200,{slopes:[.16,-.14]}),D(-1,2400),D(1,2600),
-  D(-1,2800,{len:6500,drop:500}),                                         // last ramp, then a long jump to a small platform
+  {x:OX+380,z:-520,y:top0-170,len:4500,drop:1500,rw:440},
+  D(1),
+  C(-1),
+  D(1,{len:9000,turn:60,lead:.15}),
+  C(-1),
+  D(1),
+  C(-1,{slopes:[.08,-.38]}),
+  D(-1,{len:9000,drop:1800,turn:-90,lead:.15}),
+  C(1),
+  D(-1),
+  C(1,{slopes:[.08,-.38]}),
+  D(1,{len:9000,turn:60,lead:.15}),
+  C(-1),
+  D(1),
+  D(-1,{len:6500,drop:500}),
 ]}};
 /* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
 function buildMap5(OX){return buildRun(OX,FROST)}
@@ -533,7 +536,7 @@ function buildRun(OX,DEF){
 }
 function dropSpawn(map,side){const r=map.ramps[0],al=Math.min(350,r.L*.08),H=map.dropH||450;
   return{x:r.o.x+r.uy.x*r.H+r.uz.x*al+r.ux.x*side*190,y:r.o.y+r.uy.y*r.H+r.uz.y*al+H,z:r.o.z+r.uy.z*r.H+r.uz.z*al+r.ux.z*side*190,yaw:Math.atan2(-r.uz.x,-r.uz.z)}}
-return{P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,buildMap6,newPlayer,tick,query,prism,dropSpawn};
+return{P,buildMap,buildMap2,buildMap3,buildMap4,buildMap5,buildMap6,newPlayer,tick,query,prism,dropSpawn,ABYSS_G};
 })();
 </script>
 
@@ -554,9 +557,9 @@ if(!S.mouse4){if(store.get('settings',{}).mouse!=null)S.mouse=Math.min(6,S.mouse
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
-const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss4'];
+const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss5'];
 // online board id per map: Abyss was rebuilt, so its times start fresh under a new id
-const SID=[0,1,2,3,4,8],sid=i=>SID[i]??i;
+const SID=[0,1,2,3,4,9],sid=i=>SID[i]??i;
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 /* ---------- player name + top 5 leaderboard per map ----------
    Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
@@ -1234,7 +1237,7 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull();bestLine()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints: long smooth ramps with real gaps between them that grow through the run. Keep your speed or you fall short. Ends with a long jump to a small platform.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints: every long downhill is followed by a climb, so the map stays nearly level and your speed has to be kept, not fallen into. Real gaps that need close to a perfect run. Ends with a long jump to a small platform.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
