@@ -105,6 +105,7 @@ body.easy #keys,body.thumb #keys{display:none!important}
   <div class="k" id="ka" data-k="a">A</div><div class="k" id="kd" data-k="d">D</div><div class="k" id="kw" data-k="w">W</div>
 </div>
 
+<style>.mainb{display:flex;flex-direction:column;align-items:center;gap:10px;margin:14px 0 6px}.mainb .go{min-width:220px;margin:0}.go.alt{background:rgba(255,255,255,.12);color:var(--ink)}</style>
 <div id="menu">
   <div class="card" id="card"></div>
 </div>
@@ -445,7 +446,7 @@ const FROST={name:'Frostbite',theme:'ice',label:'FROSTBITE',top:14000,pieces:(OX
 ]};
 // Abyss (rebuilt): tier 1-2 style. Short pieces in rock corridors with ceilings, quick level or rising transfers,
 // climbs that check your speed, boosters that give it back, two tight wraps, a window to fly through and a long final jump
-var ABYSS_G=[1800,2700,2900,2700,4000,4200,3900,2000,4500,4600,4200];
+var ABYSS_G=[1800,2700,2900,2700,4000,4200,3900,2000,4500,3780];
 const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:-900,endGap:9900,endLen:1800,endW:1600,tune:{},pieces:(OX,top0,k,T)=>{
   // nearly level (downhills paid back by climbs), heading kept within 90 degrees of forward so the route never comes back
   // on itself; set pieces: big jumps onto flat ramps, sharp turns, corner jumps (turn in the air), an up-jump, a drop-jump
@@ -464,10 +465,9 @@ const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:-900,endGa
   C(-1,{slopes:[.08,-.45]}),
   R(1,{len:6500,drop:400}),
   R(-1,{len:6000,drop:350,dy:900}),          // drop-jump: long fall onto a flat ramp far below
-  W(1,90,{drop:-350}),                       // sharp left, climbing
-  // last ramp (corner jump onto it): a long smooth dive, then it curves back up so you leave it rising. No kicker:
+  // last ramp: a long smooth dive, then it curves back up so you leave it rising. No kicker:
   // the speed you kept carries you up and across to the platform high above
-  {gap:G[gi++],side:2813,dy:20,pre:-90,len:16000,drop:0,n:80,rw:460,slopes:[.18,.18,.17,.16,.14,.1,.05,0,-.95]},
+  {gap:G[gi++],side:1000,dy:20,len:16000,drop:0,n:80,rw:460,slopes:[.18,.18,.17,.16,.14,.1,.05,0,-.95]},
 ]}};
 /* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
 function buildMap5(OX){return buildRun(OX,FROST)}
@@ -632,6 +632,8 @@ scene.fog=new THREE.Fog(lin(HOR),9000,46000);
 
 const MAPS=[buildMap(),buildMap2(150000),buildMap3(320000),buildMap4(-200000),buildMap5(-420000),buildMap6(-650000)];
 let mi=Math.min(MAPS.length-1,Math.max(0,S.map|0)),map=MAPS[mi];
+// only these maps are offered (Bilal): Surf Adrenaline, Jungle, Abyss. The others stay in the code (the map editor imports them) but are not built or shown
+const SHOWN=[3,2,5];MAPS.forEach((M,i)=>{M.hidden=!SHOWN.includes(i)});if(MAPS[mi].hidden){mi=SHOWN[0];map=MAPS[mi]}
 const sunDir=new THREE.Vector3(-0.45,0.55,-0.7).normalize();
 
 // sky dome with soft drifting clouds (display-space colours)
@@ -706,7 +708,7 @@ function prismGeo(c,ramp){
     tri(A0,B0,B1,[0,ta],[0,tb],[L,tb],n);tri(A0,B1,A1,[0,ta],[L,tb],[L,ta],n)}
   for(const [w,g] of [[0,-1],[c.L,1]]){const n=N(0,0,g);
     for(let i=1;i<k-1;i++){const q=[c.poly[0],c.poly[i],c.poly[i+1]];
-      const t=pt=>ramp?[.37,.5]:[pt[0]/TS,pt[1]/TS];   // ramp ends: plain ramp colour, no edge stripes
+      const t=pt=>ramp?[pt[0]/TS,pt[1]/c.H]:[pt[0]/TS,pt[1]/TS];
       tri(W(q[0][0],q[0][1],w),W(q[1][0],q[1][1],w),W(q[2][0],q[2][1],w),t(q[0]),t(q[1]),t(q[2]),n)}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));return g}
@@ -811,15 +813,18 @@ function sweepGeo(segs){const pos=[],uv=[],idx=[];let u=0,last=null;
   for(const sc of secs){if(last)u+=Math.hypot(sc.top[0]-last.top[0],sc.top[1]-last.top[1],sc.top[2]-last.top[2])/2048;last=sc;
     const b=pos.length/3;pos.push(...sc.bl,...sc.top,...sc.top,...sc.br,...sc.br,...sc.bl);uv.push(u,0,u,1,u,1,u,0,u,0,u,0)}
   for(let i=0;i+1<secs.length;i++){const a=i*6,b=a+6;for(const[f0,f1]of[[0,1],[2,3],[4,5]])idx.push(a+f0,b+f0,a+f1,a+f1,b+f0,b+f1)}
+  // close both ends (the start end faces you as you surf toward it: without this it was see-through)
+  for(const [sc,c] of [[secs[0],segs[0]],[secs[secs.length-1],segs[segs.length-1]]]){const RW=c.poly[1][0],b=pos.length/3;
+    pos.push(...sc.bl,...sc.top,...sc.br);uv.push(-RW/2048,0,0,1,RW/2048,0);idx.push(b,b+1,b+2)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   // make faces point outward: flip if the first face normal points toward the ridge-bottom centre
   return g}
 const ridgeMat=new THREE.MeshBasicMaterial({color:0xffffff});
-for(const M of MAPS)if(M.theme==='jungle')M.jungle=buildJungle(M);
-for(const M of MAPS)if(M.theme==='ice')M.ice=buildIce(M);
-for(const M of MAPS)if(M.theme==='sea')M.sea=buildSea(M);
-for(const M of MAPS)for(const sw of M.sweeps||[])if(sw.length){const m=new THREE.Mesh(sweepGeo(sw),M.rampMat||rampMats[0]);m.material.side=THREE.DoubleSide;scene.add(m);for(const c of sw)c.swMesh=m}
-for(const M of MAPS)for(const c of M.cols){
+for(const M of MAPS.filter(M=>!M.hidden))if(M.theme==='jungle')M.jungle=buildJungle(M);
+for(const M of MAPS.filter(M=>!M.hidden))if(M.theme==='ice')M.ice=buildIce(M);
+for(const M of MAPS.filter(M=>!M.hidden))if(M.theme==='sea')M.sea=buildSea(M);
+for(const M of MAPS.filter(M=>!M.hidden))for(const sw of M.sweeps||[])if(sw.length){const m=new THREE.Mesh(sweepGeo(sw),M.rampMat||rampMats[0]);m.material.side=THREE.DoubleSide;scene.add(m);for(const c of sw)c.swMesh=m}
+for(const M of MAPS.filter(M=>!M.hidden))for(const c of M.cols){
   const ramp=c.kind==='ramp';if(c.tex==='gorilla'||c.hide||c.sw!=null)continue;
   scene.add(new THREE.Mesh(prismGeo(c,ramp),ramp?(c.booster&&M.boostMat?M.boostMat:(M.rampMat||rampMats[c.stage])):c.tex==='finish'?finMat:(M.platMat||platMat)));
   if(ramp&&!M.rampMat){ // thin bright ridge line
@@ -855,7 +860,7 @@ document.fonts?document.fonts.ready.then(allGates):allGates();
    const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;
    for(const ox of[-w,0,w])for(const oy of[-h,0,h]){g.save();g.translate(ox,oy);g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore()}}});
  cl.repeat.set(22,22);
- for(const M of MAPS){if(M.theme==='jungle'||M.theme==='ice'||M.theme==='sea')continue;
+ for(const M of MAPS.filter(M=>!M.hidden)){if(M.theme==='jungle'||M.theme==='ice'||M.theme==='sea')continue;
    for(let i=0;i<30;i++){const g=new THREE.SphereGeometry(1,22,16);const p=g.attributes.position;const ph=rnd()*9;const col=[];
      for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
        const f=.8+.2*Math.sin(x*3.1+ph)*Math.cos(z*2.7+ph)+.08*Math.sin(y*5+ph)+.05*Math.sin(x*9+z*7+ph);
@@ -1242,23 +1247,28 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull();bestLine()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints, nearly level so speed has to be kept: big jumps onto flat ramps, sharp turns, corner jumps where you turn in the air, an up-jump and a drop-jump. The last ramp dives and then curves up: keep your speed to fly up to the platform high above.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints, nearly level so speed has to be kept: big jumps onto flat ramps, sharp turns, corner jumps where you turn in the air, an up-jump and a drop-jump. The last ramp dives and then curves up: keep your speed to fly up to the platform high above.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
   $('nmok').onclick=ok;f.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')ok()};f.onkeyup=e=>e.stopPropagation();setTimeout(()=>f.focus(),50)}
 function intro(){if(!S.name)return askName(intro);openMenu(`<h1>Surf</h1>
-  <div class="maps">${MAPS.map((M,i)=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${M.name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
-  
-  <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'+(S.ctrl==='split'||!isTouch?'':' Slide your thumb across to switch.')}</div>
+  <div class="mainb"><button class="go" id="play">Play</button><button class="go alt" id="iSet">Settings</button><button class="go alt" id="iLb">Leaderboard</button></div>`);
+  $('play').onclick=pickMap;$('iSet').onclick=()=>openSettings('intro');$('iLb').onclick=()=>lbBoard(mi,'intro')}
+// Play: choose one of the maps, tapping it starts the run
+function pickMap(){openMenu(`<h1>Choose a map</h1>
+  <div class="maps">${SHOWN.map(i=>`<button data-map="${i}" class="${i===mi?'sel':''}"><b>${MAPS[i].name}</b><span>${MAPINFO[i]}<br>Best: ${bests[i]?fmt(bests[i].t):'none yet'}</span></button>`).join('')}</div>
+  <button class="go alt" id="pkBack">Back</button>`);
+  for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{setMap(+b.dataset.map);if(S.ctrl==='split')enableGyro();closeMenu();if(!isTouch)lock()};
+  $('pkBack').onclick=intro}
+// how to play: lives in Settings
+function howTo(from){openMenu(`<h1>How to play</h1>
+  <div class="tips"><div><b>Stay on the ramp</b>${S.ctrl==='easy'&&isTouch?'Easy controls hold you on the ramp for you. Just look where you want to go.':S.ctrl==='thumb'&&isTouch?'Hold the side of the screen the ramp is on: right half when it is on your right, left half when it is on your left.':'Hold D when the ramp is on your right, A when it is on your left.'}</div>
   <div><b>Steer with your view</b>${isTouch?(S.ctrl==='split'?'Tilt the phone left or right like a steering wheel to turn. Once you are surfing, keep a finger on the top of the screen to hop automatically.':'Drag anywhere on the right to turn. Once you are surfing, keep that finger down to hop automatically.'):'Click to lock the mouse, then look around to steer.'}</div>
-  <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div></div>
-  <div class="lb" id="lbI"></div><p style="margin:2px 0 8px">Playing as <b>${esc(S.name)}</b> · <a href="#" id="chName" style="color:var(--acc)">change</a></p>
-  <button class="go" id="play">Play</button> <button class="go" id="lbI2" style="background:rgba(255,255,255,.12);color:var(--ink)">Leaderboard</button>${isTouch?'':'<p>Keys: WASD, mouse to look, hold Space to hop, R restart, T checkpoint, L leaderboard, F full screen, Esc settings</p>'}`);
-  for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();intro()};
-  for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{setMap(+b.dataset.map);for(const o of document.querySelectorAll('[data-map]'))o.classList.toggle('sel',o===b);lbShow($('lbI'),mi)};
-  lbShow($('lbI'),mi);$('chName').onclick=e=>{e.preventDefault();askName(intro)};
-  $('lbI2').onclick=()=>lbBoard(mi,'intro');$('play').onclick=()=>{if(S.ctrl==='split')enableGyro();closeMenu();if(!isTouch)lock()}}
+  <div><b>Air strafe</b>In the air, hold A while turning left or D while turning right. Smooth turns build speed.</div>
+  <div><b>Keep your speed</b>Ride the ramp, don't fight it: speed is what gets you across the gaps.</div></div>
+  ${isTouch?'':'<p>Keys: WASD, mouse to look, hold Space to hop, R restart, T checkpoint, L leaderboard, F full screen, Esc settings</p>'}
+  <button class="go" id="htBack">Back</button>`);$('htBack').onclick=()=>openSettings(from)}
 // watch the record run: the camera follows the saved run, tap or press any key to stop
 const ghost=new THREE.Group();{const m=new THREE.MeshBasicMaterial({color:0x7fe9ff,transparent:true,opacity:.22,depthWrite:false});
   const b=new THREE.Mesh(new THREE.CylinderGeometry(16,16,56,12),m);b.position.y=44;ghost.add(b);const h=new THREE.Mesh(new THREE.SphereGeometry(14,12,8),m);h.position.y=84;ghost.add(h);ghost.scale.setScalar(.65);ghost.visible=false;scene.add(ghost)}
@@ -1268,7 +1278,7 @@ function endReplay(){if(state!=='replay')return;restart();lbBoard(mi,'intro')}
 addEventListener('pointerdown',()=>{if(state==='replay'&&!menuOpen)endReplay()},true);addEventListener('keydown',()=>{if(state==='replay'&&!menuOpen)endReplay()},true);
 let lbFrom=null;
 function lbBoard(i,from){if(from)lbFrom=from;if(i==null)i=mi;const me=(S.name||'').toLowerCase(),b=bests[i];
-  openMenu(`<h1>Leaderboard</h1><div class="seg lbtabs">${MAPS.map((M,k)=>`<button data-lbm="${k}" class="${k===i?'sel':''}">${esc(M.name)}</button>`).join('')}</div>
+  openMenu(`<h1>Leaderboard</h1><div class="seg lbtabs">${SHOWN.map(k=>`<button data-lbm="${k}" class="${k===i?'sel':''}">${esc(MAPS[k].name)}</button>`).join('')}</div>
   <div class="lb lbfull" id="lbB"><div class="e">Loading…</div></div>
   <p id="lbMine">Your best on ${esc(MAPS[i].name)}: <b>${b?fmt(b.t):'none yet'}</b></p>
   <button class="go" id="lbBack">${lbFrom==='intro'?'Back':'Resume'}</button> <button class="go" id="lbWatch" style="background:rgba(255,255,255,.12);color:var(--ink)">Watch record run</button>`);$('lbWatch').onclick=()=>watchReplay(i);
@@ -1284,8 +1294,8 @@ function finishCard(t,pb){const b=bests[mi];openMenu(`<h1>${pb?'New best time':'
   <p>${b?'Your best on '+map.name+': '+fmt(b.t):''}</p>${splits.length>1?'<p>'+splits.map((s,i)=>'Stage '+(i+1)+': '+fmt(s-(i?splits[i-1]:0))).join(' · ')+'</p>':''}
   <div class="lb" id="lbF"></div>
   <button class="go" id="again">Run again</button> <button class="go" id="lbF2" style="background:rgba(255,255,255,.12);color:var(--ink)">Leaderboard</button> <button class="go" id="other" style="background:rgba(255,255,255,.12);color:var(--ink)">Change map</button>`);
-  $('again').onclick=()=>{restart();closeMenu()};$('lbF2').onclick=()=>lbBoard(mi,'intro');$('other').onclick=intro;lbShow($('lbF'),mi)}
-function openSettings(){openMenu(`<h1>Settings</h1>
+  $('again').onclick=()=>{restart();closeMenu()};$('lbF2').onclick=()=>lbBoard(mi,'intro');$('other').onclick=pickMap;lbShow($('lbF'),mi)}
+function openSettings(from){if(typeof from!=='string')from=null;openMenu(`<h1>Settings</h1>
   
   <div class="row"><span>Graphics</span><div class="seg"><button data-gfx="fast" class="${S.gfx==='fast'?'sel':''}">Fast</button><button data-gfx="auto" class="${S.gfx==='auto'?'sel':''}">Auto</button><button data-gfx="sharp" class="${S.gfx==='sharp'?'sel':''}">Sharp</button></div></div>
   <div class="row"><span>${S.ctrl==='split'&&isTouch?'Drag speed':'Look speed'}</span><input type="range" id="sens" min="0.3" max="2" step="0.05" value="${S.sens}"><b id="sensv">${Math.round(S.sens*100)}%</b></div>
@@ -1294,18 +1304,20 @@ function openSettings(){openMenu(`<h1>Settings</h1>
   <div class="row"><span>Wind and jungle sounds</span><input type="range" id="sfxv" min="0" max="1" step="0.05" value="${S.sfx}"><b id="sfxvv">${Math.round(S.sfx*100)}%</b></div>
   <div class="row"><span>Record ghost</span><div class="seg"><button data-gh="1" class="${S.ghost===true?'sel':''}">On</button><button data-gh="0" class="${S.ghost!==true?'sel':''}">Off</button></div></div>
   <div class="row"><span>Invert up and down</span><div class="seg"><button data-i="0" class="${!S.invert?'sel':''}">Off</button><button data-i="1" class="${S.invert?'sel':''}">On</button></div></div>
-  <button class="go" id="res">Resume</button> <button class="go" id="hlp" style="background:rgba(255,255,255,.12);color:var(--ink)">Maps and help</button>`);
+  <div class="row"><span>Player name</span><b>${esc(S.name||'')}</b> <a href="#" id="chName" style="color:var(--acc)">change</a></div>
+  <button class="go" id="res">${from==='intro'?'Back':'Resume'}</button> <button class="go alt" id="hlp">How to play</button>${from==='intro'?'':' <button class="go alt" id="sHome">Main menu</button>'}`);
   $('sens').oninput=e=>{S.sens=+e.target.value;$('sensv').textContent=Math.round(S.sens*100)+'%';saveS()};
   if($('mouse'))$('mouse').oninput=e=>{S.mouse=+e.target.value;$('mousev').textContent=Math.round(S.mouse*100)+'%';saveS()};
   $('sfxv').oninput=e=>{S.sfx=+e.target.value;saveS();$('sfxvv').textContent=Math.round(S.sfx*100)+'%';jungleAmb(ambOn)};
   $('musv').oninput=e=>{setMusic(+e.target.value);$('musvv').textContent=Math.round(S.music*100)+'%'};
-  for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();openSettings()};
+  for(const b of document.querySelectorAll('[data-c]'))b.onclick=()=>{S.ctrl=b.dataset.c;saveS();applyCtrl();if(S.ctrl==='split')enableGyro();openSettings(from)};
   if($('gsens'))$('gsens').oninput=e=>{S.gsens=+e.target.value;$('gsensv').textContent=Math.round(S.gsens*100)+'%';saveS()};
-  for(const b of document.querySelectorAll('[data-gfx]'))b.onclick=()=>{S.gfx=b.dataset.gfx;saveS();pr=99;resize();setShadows();openSettings()};
-  for(const b of document.querySelectorAll('[data-g]'))b.onclick=()=>{S.gflip=b.dataset.g==='1';saveS();openSettings()};
-  for(const b of document.querySelectorAll('[data-gh]'))b.onclick=()=>{S.ghost=b.dataset.gh==='1';saveS();openSettings()};
-  for(const b of document.querySelectorAll('[data-i]'))b.onclick=()=>{S.invert=b.dataset.i==='1';saveS();openSettings()};
-  $('res').onclick=()=>{if(S.ctrl==='split'&&!gyroOn)enableGyro();closeMenu()};$('hlp').onclick=intro}
+  for(const b of document.querySelectorAll('[data-gfx]'))b.onclick=()=>{S.gfx=b.dataset.gfx;saveS();pr=99;resize();setShadows();openSettings(from)};
+  for(const b of document.querySelectorAll('[data-g]'))b.onclick=()=>{S.gflip=b.dataset.g==='1';saveS();openSettings(from)};
+  for(const b of document.querySelectorAll('[data-gh]'))b.onclick=()=>{S.ghost=b.dataset.gh==='1';saveS();openSettings(from)};
+  for(const b of document.querySelectorAll('[data-i]'))b.onclick=()=>{S.invert=b.dataset.i==='1';saveS();openSettings(from)};
+  $('res').onclick=()=>{if(from==='intro')return intro();if(S.ctrl==='split'&&!gyroOn)enableGyro();closeMenu()};$('hlp').onclick=()=>howTo(from);
+  $('chName').onclick=e=>{e.preventDefault();askName(()=>openSettings(from))};if($('sHome'))$('sHome').onclick=()=>{restart();intro()}}
 $('bset').onclick=openSettings;$('blb').onclick=()=>lbBoard(mi,'play');$('brs').onclick=()=>{restart();startAudio()};$('bcp').onclick=()=>{toCheckpoint();startAudio()};
 for(const b of document.querySelectorAll('.b'))b.addEventListener('pointerdown',e=>e.stopPropagation());
 
