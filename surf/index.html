@@ -442,29 +442,29 @@ const FROST={name:'Frostbite',theme:'ice',label:'FROSTBITE',top:14000,pieces:(OX
 ]};
 // Abyss (rebuilt): tier 1-2 style. Short pieces in rock corridors with ceilings, quick level or rising transfers,
 // climbs that check your speed, boosters that give it back, two tight wraps, a window to fly through and a long final jump
-var ABYSS_G=[1800,2200,2800,2200,2800,2100,2800,2900,2800,2800,2800,2900,2800,2800];
-const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:1100,endGap:4300,endLen:1100,endW:1300,tune:{},pieces:(OX,top0,k,T)=>{
-  // nearly level: every downhill (D) is followed by a climb (C) that wins most of the height back, so speed has to be
-  // kept, not just fallen into, and the route runs one way so later ramps never sit below earlier ones
+var ABYSS_G=[1800,2700,2900,2700,4000,3000,-1800,3900,2000,4500,4600,2000,1500];
+const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:-300,endGap:3900,endLen:1500,endW:1300,tune:{},pieces:(OX,top0,k,T)=>{
+  // nearly level (downhills paid back by climbs), heading kept within 90 degrees of forward so the route never comes back
+  // on itself; set pieces: big jumps onto flat ramps, sharp 90 degree turns, a sideways transfer, an up-jump, a drop-jump
   const G=ABYSS_G;let gi=0;
-  const D=(sd,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:100,len:7500,drop:1600,rw:420},o||{});
-  const C=(sd,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:0,len:8000,slopes:[.1,-.35],n:14,drop:0,rw:420},o||{});
+  const R=(sd,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:100,len:7000,drop:1500,rw:420},o||{});
+  const C=(sd,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:0,len:7000,slopes:[.1,-.35],n:14,drop:0,rw:420},o||{});
+  const W=(sd,turn,o)=>Object.assign({gap:G[gi++],side:sd*1000,dy:100,len:3600,drop:500,turn,lead:.05,rw:440},o||{});
   return[
   {x:OX+380,z:-520,y:top0-170,len:4500,drop:1500,rw:440},
-  D(1),
-  C(-1),
-  D(1,{len:9000,turn:60,lead:.15}),
-  C(-1),
-  D(1),
-  C(-1,{slopes:[.08,-.38]}),
-  D(-1,{len:9000,drop:1800,turn:-90,lead:.15}),
-  C(1),
-  D(-1),
-  C(1,{slopes:[.08,-.38]}),
-  D(1,{len:9000,turn:60,lead:.15}),
-  C(-1),
-  D(1),
-  D(-1,{len:6500,drop:500}),
+  R(1,{len:8500,drop:1900}),                 // build speed
+  R(-1,{len:6000,drop:350,dy:300}),          // big jump onto a flat ramp
+  W(1,90),                                   // sharp left
+  C(-1),                                     // climb
+  R(1,{len:4500,drop:500,dy:-250}),          // up-jump: land higher than you took off
+  W(-1,-90),                                 // sharp right
+  R(1,{side:2000,dy:250,len:6500,drop:600}),// sideways transfer onto the ramp beside you
+  C(-1,{slopes:[.08,-.45]}),
+  R(1,{len:6500,drop:400}),
+  R(-1,{len:6000,drop:350,dy:900}),         // drop-jump: long fall onto a flat ramp far below
+  W(1,90,{drop:-350}),                       // sharp left, climbing
+  W(-1,-90,{drop:-200}),                     // straight into a sharp right, climbing
+  R(1,{len:11000,drop:0,slopes:[.35,-.25],n:22}), // last ramp: down, then curving smoothly back up, so you leave it rising (no launch)
 ]}};
 /* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
 function buildMap5(OX){return buildRun(OX,FROST)}
@@ -557,9 +557,9 @@ if(!S.mouse4){if(store.get('settings',{}).mouse!=null)S.mouse=Math.min(6,S.mouse
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
-const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss5'];
+const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss6'];
 // online board id per map: Abyss was rebuilt, so its times start fresh under a new id
-const SID=[0,1,2,3,4,9],sid=i=>SID[i]??i;
+const SID=[0,1,2,3,4,10],sid=i=>SID[i]??i;
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 /* ---------- player name + top 5 leaderboard per map ----------
    Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
@@ -1237,7 +1237,7 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull();bestLine()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints: every long downhill is followed by a climb, so the map stays nearly level and your speed has to be kept, not fallen into. Real gaps that need close to a perfect run. Ends with a long jump to a small platform.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints, nearly level so speed has to be kept: big jumps onto flat ramps, sharp 90 degree turns, a sideways transfer, an up-jump and a drop-jump. The last ramp curves up: ride high and keep your speed to reach the platform above.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
