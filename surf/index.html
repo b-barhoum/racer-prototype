@@ -442,23 +442,25 @@ const FROST={name:'Frostbite',theme:'ice',label:'FROSTBITE',top:14000,pieces:(OX
 ]};
 // Abyss (rebuilt): tier 1-2 style. Short pieces in rock corridors with ceilings, quick level or rising transfers,
 // climbs that check your speed, boosters that give it back, two tight wraps, a window to fly through and a long final jump
-const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:1700,endGap:4600,endLen:1100,endW:1300,tune:{tg:-450,ts:850,tdy:120,tl:2500,td:430},pieces:(OX,top0,k,T)=>{
-  const C={w:330,h:1300},tr=(sd,o)=>Object.assign({gap:T.tg,side:sd*T.ts,dy:T.tdy,len:T.tl,drop:T.td,rw:350,walls:Object.assign({only:sd},C),roof:[0,1],rh:2.3},o||{});
+const ABYSS={name:'Abyss',theme:'sea',label:'ABYSS',top:16000,endDrop:1100,endGap:3300,endLen:1100,endW:1300,tune:{},pieces:(OX,top0,k,T)=>{
+  // long ramps, short level hops between them, gentle overall descent so speed builds slowly and every hop needs the speed you kept.
+  // side rule: you ride the face that looks back the way you came, so each next ramp sits on the other side;
+  // a left bend goes on the + side, a right bend on the - side, so you always ride its inside face
+  // D: long downhill ramp that builds speed. C: dips then climbs and ends higher than it starts, so the ramp after it
+  // sits above you: you can't drop onto it, you have to ride the climb (skipping one needs a near perfect, fast jump)
+  const D=(sd,o)=>Object.assign({gap:-650,side:sd*860,dy:40,len:7500,drop:1600,rw:420},o||{});
+  const C=(sd,o)=>Object.assign({gap:-650,side:sd*860,dy:40,len:6000,slopes:[.12,-.2],n:14,drop:0,rw:420},o||{});
   return[
-  {x:OX+380,z:-520,y:top0-170,len:5200,drop:3300,rw:430,walls:{w:450,h:1500,only:-1}},           // launch: a steep drop between rock walls
-  tr(1),tr(-1),tr(1),tr(-1,{dy:60}),                                                       // corridor: four quick transfers wall to wall under a ceiling
-  {gap:650,side:850,dy:150,len:3200,drop:-450,rw:400},                                    // climb: costs speed
-  {gap:250,side:-900,dy:80,len:2600,drop:250,rw:400,boost:{a:2600,cap:3300}},              // booster gives it back
-  {gap:3000,side:0,dy:650,len:3400,drop:800,rw:380,arch:{w:1250,h:1050,up:150},frame:{up:500}}, // speed gap through a small window
-  {gap:300,side:1100,dy:260,len:7000,drop:1500,rw:420,turn:125,lead:.08,walls:{w:650,h:3200,only:1,from:.3}}, // tight wrap left, wall on the outside
-  {gap:450,side:-950,dy:60,len:2400,drop:380,rw:360},                                    // rising transfers
-  {gap:450,side:950,dy:60,len:2400,drop:380,rw:360},
-  {gap:300,side:-1100,dy:260,len:6400,drop:1300,rw:420,turn:-115,lead:.08,walls:{w:550,h:1200,to:.8},roof:[0,.85],rh:2.2}, // wrap right inside a tunnel
-  {gap:-400,side:850,dy:150,len:4400,slopes:[.3,-.3],n:12,rw:400},                                  // big climb: the speed check
-  {gap:250,side:-850,dy:300,len:3800,drop:1600,rw:400},     // steep drop to rebuild speed
-  tr(1,{dy:80,pre:25}),tr(-1,{dy:80,pre:25}),tr(1,{dy:80,pre:25}),                                    // second corridor: it turns left while you are in the air
-  {gap:300,side:-900,dy:150,len:3600,slopes:[.25,-.15],n:10,rw:440,boost:{a:2600,cap:3500}},            // rising booster
-  {gap:3600,side:900,dy:250,len:5200,drop:800,rw:420,frame:{up:500}},                       // last ramp, then the long jump to a small platform
+  {x:OX+380,z:-520,y:top0-170,len:4500,drop:1500,rw:440},                // first ramp: a steady start
+  D(1),
+  D(-1,{len:9000,drop:1500,turn:-110,lead:.15}),                          // long right curve
+  D(1,{len:9000,drop:1500,turn:100,lead:.15}),                            // straight into a long left curve
+  C(-1),D(1),C(-1),
+  D(1,{len:10000,drop:1800,turn:160,lead:.1,rw:440}),                     // big left wrap
+  C(-1),D(1),
+  D(-1,{len:9000,drop:1500,turn:-120,lead:.15}),                          // long right curve
+  C(1,{slopes:[.16,-.14]}),D(-1),D(1),
+  D(-1,{len:6500,drop:500}),                                              // last ramp, then a long jump to a small platform
 ]}};
 /* ---- map 5: Frostbite. Hard, no rest: long ramps that bend along cliffs, drops onto lower ramps, ice tunnels where you must ride low, a thin ice ridge and an icicle cavern ---- */
 function buildMap5(OX){return buildRun(OX,FROST)}
@@ -551,9 +553,9 @@ if(!S.mouse4){if(store.get('settings',{}).mouse!=null)S.mouse=Math.min(6,S.mouse
 const saveS=()=>store.set('settings',S);
 // v2: the old 130% look speed became the new 100%; keep each player's current feel
 if(!S.sv2){S.sens=+(S.sens/1.3).toFixed(2);S.gsens=+(S.gsens/1.3).toFixed(2);S.sv2=1;saveS()}
-const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss2'];
+const BEST_KEYS=['best','best_long','best_jungle','best_adrenaline','best_frostbite','best_abyss3'];
 // online board id per map: Abyss was rebuilt, so its times start fresh under a new id
-const SID=[0,1,2,3,4,6],sid=i=>SID[i]??i;
+const SID=[0,1,2,3,4,7],sid=i=>SID[i]??i;
 const bests=BEST_KEYS.map(k=>store.get(k,null)); // {t, splits:[]}
 /* ---------- player name + top 5 leaderboard per map ----------
    Saved on this device; if LB.url and LB.key are filled in (a free Supabase project with a "scores" table: map int, name text, t float8),
@@ -1057,7 +1059,8 @@ function toggleFull(){const d=document.documentElement;if(document.fullscreenEle
 document.addEventListener('pointerlockchange',()=>{if(!isTouch&&!document.pointerLockElement&&!menuOpen&&state!=='done')openSettings()});
 addEventListener('keyup',e=>{if(KM[e.code])kb[KM[e.code]]=0});
 addEventListener('blur',()=>{for(const k in kb)kb[k]=0});
-const lock=()=>{try{const r=canvas.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}};
+const lock=()=>{const plain=()=>{try{const r=canvas.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}};  // raw mouse: no system mouse acceleration where the browser allows it
+  try{const r=canvas.requestPointerLock({unadjustedMovement:true});if(r&&r.catch)r.catch(plain)}catch(_){plain()}};
 canvas.addEventListener('mousedown',()=>{if(!isTouch&&document.pointerLockElement!==canvas&&!menuOpen)lock()});
 layer.addEventListener('mousedown',()=>{if(!isTouch&&!menuOpen)lock()});
 addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){yaw-=e.movementX*0.00055*S.mouse;pitch-=e.movementY*0.00055*S.mouse*(S.invert?-1:1)}});
@@ -1230,7 +1233,7 @@ function goFull(){if(!isTouch)return;const d=document.documentElement,rq=d.reque
   if(document.fullscreenElement||document.webkitFullscreenElement||!rq){lock();return}
   try{const r=rq.call(d,{navigationUI:'hide'});r&&r.then?r.then(lock,()=>{}):lock()}catch(_){}}
 function closeMenu(){$('menu').classList.add('hide');menuOpen=false;startAudio();goFull();bestLine()}
-const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','Tier 1-2, the hardest. One run, no checkpoints: quick transfers in rock corridors, climbs that cost speed, cyan boosters that give it back, a window to fly through, two tight wraps, corners you turn in the air and a long final jump.'];
+const MAPINFO=['Three stages, 9 ramps. A checkpoint after each stage.','One long line with turns and two big jumps. You need speed to clear them. No checkpoints.','Hard. Branch ramps through a jungle, a full U-turn and two speed jumps. Land in the gorilla\'s mouth.','Five stages in the first map\'s style, each harder than the last: turns, a sharp 180, speed jumps and a big final jump. Checkpoint after each stage.','Very hard. Ice ramps that bend along cliffs, drops, tunnels where you must ride low, a thin ice ridge and an icicle cavern. No checkpoints.','The hardest. One run, no checkpoints: long ramps with short hops, long downhills that build speed and dip-and-climbs that test whether you kept it, long curves, a big wrap and a long final jump.'];
 function askName(then){openMenu(`<h1>Your name</h1><p>Shown next to your times on the leaderboard.</p>
   <input id="nm" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(S.name||'')}"><br><button class="go" id="nmok">Continue</button>`);
   const f=$('nm'),ok=()=>{const v=f.value.trim().replace(/\s+/g,' ').slice(0,16);if(!v){f.focus();return}S.name=v;saveS();then()};
@@ -1248,8 +1251,8 @@ function intro(){if(!S.name)return askName(intro);openMenu(`<h1>Surf</h1>
   lbShow($('lbI'),mi);$('chName').onclick=e=>{e.preventDefault();askName(intro)};
   $('lbI2').onclick=()=>lbBoard(mi,'intro');$('play').onclick=()=>{if(S.ctrl==='split')enableGyro();closeMenu();if(!isTouch)lock()}}
 // watch the record run: the camera follows the saved run, tap or press any key to stop
-const ghost=new THREE.Group();{const m=new THREE.MeshBasicMaterial({color:0x7fe9ff,transparent:true,opacity:.45,depthWrite:false});
-  const b=new THREE.Mesh(new THREE.CylinderGeometry(16,16,56,12),m);b.position.y=44;ghost.add(b);const h=new THREE.Mesh(new THREE.SphereGeometry(14,12,8),m);h.position.y=84;ghost.add(h);ghost.visible=false;scene.add(ghost)}
+const ghost=new THREE.Group();{const m=new THREE.MeshBasicMaterial({color:0x7fe9ff,transparent:true,opacity:.22,depthWrite:false});
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(16,16,56,12),m);b.position.y=44;ghost.add(b);const h=new THREE.Mesh(new THREE.SphereGeometry(14,12,8),m);h.position.y=84;ghost.add(h);ghost.scale.setScalar(.65);ghost.visible=false;scene.add(ghost)}
 async function watchReplay(i){const r=await recFetch(i);if(!r||!r.f||!r.f.length){const el=$('lbB');if(el)el.insertAdjacentHTML('afterbegin','<div class="e">No replay saved yet on this map. Finish a run to make one.</div>');return}
   if(i!==mi)setMap(i);rpRec=r;rpT=0;state='replay';ghost.visible=false;closeMenu();const c=$('count');c.firstChild.textContent='';c.lastChild.textContent=`Replay · ${r.n} · ${fmt(r.t)} · tap to stop`;c.style.display='block'}
 function endReplay(){if(state!=='replay')return;restart();lbBoard(mi,'intro')}
@@ -1280,7 +1283,7 @@ function openSettings(){openMenu(`<h1>Settings</h1>
   ${isTouch?'':`<div class="row"><span>Mouse speed</span><input type="range" id="mouse" min="0.2" max="6" step="0.05" value="${S.mouse}"><b id="mousev">${Math.round(S.mouse*100)}%</b></div>`}
   <div class="row"><span>Music</span><input type="range" id="musv" min="0" max="1" step="0.05" value="${S.music}"><b id="musvv">${Math.round(S.music*100)}%</b></div>
   <div class="row"><span>Wind and jungle sounds</span><input type="range" id="sfxv" min="0" max="1" step="0.05" value="${S.sfx}"><b id="sfxvv">${Math.round(S.sfx*100)}%</b></div>
-  <div class="row"><span>Record ghost</span><div class="seg"><button data-gh="1" class="${S.ghost!==false?'sel':''}">On</button><button data-gh="0" class="${S.ghost===false?'sel':''}">Off</button></div></div>
+  <div class="row"><span>Record ghost</span><div class="seg"><button data-gh="1" class="${S.ghost===true?'sel':''}">On</button><button data-gh="0" class="${S.ghost!==true?'sel':''}">Off</button></div></div>
   <div class="row"><span>Invert up and down</span><div class="seg"><button data-i="0" class="${!S.invert?'sel':''}">Off</button><button data-i="1" class="${S.invert?'sel':''}">On</button></div></div>
   <button class="go" id="res">Resume</button> <button class="go" id="hlp" style="background:rgba(255,255,255,.12);color:var(--ink)">Maps and help</button>`);
   $('sens').oninput=e=>{S.sens=+e.target.value;$('sensv').textContent=Math.round(S.sens*100)+'%';saveS()};
@@ -1337,7 +1340,7 @@ function frame(now){requestAnimationFrame(frame);
     sunL.intensity=T.si+(C.si-T.si)*iceK;{const u=skyMat.uniforms,cs=[.07,.1,.15];u.zen.value.set(...T.zen.map((v,j)=>v+(cs[j]-v)*iceK));u.hor.value.set(...T.hor.map((v,j)=>v+(cs[j]-v)*iceK));u.low.value.set(...T.low.map((v,j)=>v+(cs[j]-v)*iceK));u.cla.value=T.cla*(1-iceK)}hemiL.intensity=(T.hi+(C.hi-T.hi)*iceK)*.45;R.toneMappingExposure=T.exp+(C.exp-T.exp)*iceK}
   const a=acc/P.dt;
   cam.position.set(prev.x+(pl.p.x-prev.x)*a,prev.y+(pl.p.y-prev.y)*a+P.eye,prev.z+(pl.p.z-prev.z)*a);
-  cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);{const on=S.ghost!==false&&ghostRec&&ghostRec.f&&state==='run'&&!menuOpen;ghost.visible=!!on;if(on){const q=recAt(ghostRec.f,runTime);ghost.position.set(q.x,q.y-P.r+2,q.z);ghost.rotation.y=q.yaw}}if(sunL.castShadow){sunL.target.position.copy(cam.position);sunL.position.copy(cam.position).addScaledVector(sunDir,8000)}skyMat.uniforms.t.value=now/1000;
+  cam.rotation.set(pitch,yaw,0);sky.position.copy(cam.position);{const on=S.ghost===true&&ghostRec&&ghostRec.f&&state==='run'&&!menuOpen;ghost.visible=!!on;if(on){const q=recAt(ghostRec.f,runTime);ghost.position.set(q.x,q.y-P.r+2,q.z);ghost.rotation.y=q.yaw}}if(sunL.castShadow){sunL.target.position.copy(cam.position);sunL.position.copy(cam.position).addScaledVector(sunDir,8000)}skyMat.uniforms.t.value=now/1000;
   const hs=Math.hypot(pl.v.x,pl.v.z);
   if(ac&&windG){const sp=Math.hypot(pl.v.x,pl.v.y,pl.v.z);windG.gain.setTargetAtTime(menuOpen?0:Math.min(.12,Math.max(0,sp-200)/2400*.12)*S.sfx*.7,ac.currentTime,.12);windF.frequency.setTargetAtTime(250+sp*.45,ac.currentTime,.15)}
   if(S.ctrl==='easy'&&isTouch){const g=(hs-(frame.hs||hs))/Math.max(dt,.001);frame.hs=hs;frame.g=(frame.g||0)+(g-(frame.g||0))*Math.min(1,dt*6);
